@@ -97,30 +97,32 @@ d.line((36, 15, 29, 19), fill=LIGHT, width=2)
 d.point((24, 11), fill=(231, 254, 255, 255))
 save(im, BUILDINGS, "power_node")
 
-# Four small enemy silhouettes, each with a unique outline as well as color.
+# Four hollow energy halos with type-specific rim details and transparent centers.
 for name, accent in (("basic", (232, 105, 91, 255)),
                      ("fast", AMBER),
                      ("armored", (165, 181, 211, 255)),
                      ("saboteur", (199, 113, 208, 255))):
     im, d = canvas(14)
+    glow = (*accent[:3], 45)
+    d.ellipse((0, 0, 13, 13), fill=glow)
+    d.ellipse((2, 2, 11, 11), fill=accent, outline=INK, width=1)
+    d.ellipse((4, 4, 9, 9), fill=(0, 0, 0, 0))
     if name == "basic":
-        d.polygon(((7, 1), (12, 5), (11, 11), (7, 13), (2, 11), (1, 5)), fill=INK)
-        d.polygon(((7, 3), (10, 6), (9, 10), (7, 11), (4, 10), (3, 6)), fill=accent)
+        d.arc((3, 3, 10, 10), 200, 305, fill=(255, 200, 184, 255), width=1)
     elif name == "fast":
-        d.polygon(((7, 0), (13, 11), (8, 9), (7, 13), (6, 9), (1, 11)), fill=INK)
-        d.polygon(((7, 2), (11, 9), (8, 8), (7, 10), (6, 8), (3, 9)), fill=accent)
+        d.line((0, 5, 2, 5), fill=accent, width=1)
+        d.line((0, 8, 2, 8), fill=accent, width=1)
+        d.arc((3, 3, 10, 10), 190, 320, fill=(255, 235, 162, 255), width=1)
     elif name == "armored":
-        d.polygon(((3, 1), (11, 1), (13, 4), (13, 10), (10, 13), (4, 13), (1, 10), (1, 4)), fill=INK)
-        d.rectangle((3, 3, 10, 10), fill=accent)
-        d.line((4, 4, 9, 4), fill=(225, 238, 247, 255), width=1)
-        d.rectangle((5, 7, 8, 9), fill=INK)
+        d.arc((1, 1, 12, 12), 35, 145, fill=(215, 228, 247, 255), width=2)
+        d.arc((1, 1, 12, 12), 215, 325, fill=(107, 135, 169, 255), width=2)
+        d.point((7, 2), fill=(233, 243, 255, 255))
     else:
-        d.ellipse((3, 3, 10, 11), fill=accent, outline=INK)
-        d.line((2, 1, 4, 4), fill=accent, width=2)
-        d.line((12, 1, 10, 4), fill=accent, width=2)
-        d.line((1, 9, 4, 9), fill=accent, width=2)
-        d.line((13, 9, 10, 9), fill=accent, width=2)
-        d.point((6, 6), fill=(237, 204, 248, 255))
+        d.line((2, 1, 4, 3), fill=accent, width=1)
+        d.line((11, 1, 9, 3), fill=accent, width=1)
+        d.point((2, 7), fill=(0, 0, 0, 0))
+        d.point((11, 7), fill=(0, 0, 0, 0))
+        d.arc((3, 3, 10, 10), 210, 300, fill=(239, 194, 249, 255), width=1)
     save(im, ENEMIES, name)
 
 # Seamless colors with sparse, coordinate-selected detail replace cell outlines.

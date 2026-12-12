@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from math import atan2, degrees
+from math import atan2, degrees, sin
 from pathlib import Path
 
 import pygame
@@ -104,6 +104,8 @@ class BoardView:
                         slot = index % 4
                         x += ((slot % 2) * 2 - 1) * 3
                         y += ((slot // 2) * 2 - 1) * 3
+                    # Stable IDs offset the hover phase; picking shares this position.
+                    y += round(sin(snapshot.status.elapsed_seconds * 4 + enemy.id * 1.7) * 2)
                     markers.append((enemy, (x, y)))
         return markers
 

@@ -34,6 +34,21 @@ class WorldArtTests(unittest.TestCase):
         self.assertEqual(set(board.enemy_sprites), {
             "basic", "fast", "armored", "saboteur",
         })
+        for sprite in board.enemy_sprites.values():
+            self.assertEqual(sprite.get_at((7, 7)).a, 0)
+
+    def test_floating_enemy_pick_matches_drawn_marker(self) -> None:
+        board = BoardView(self.screen, pygame.font.SysFont("arial", 21))
+        enemy = SimpleNamespace(id=3, world_position=WorldPosition(5, 5))
+        snapshot = SimpleNamespace(
+            board=((SimpleNamespace(enemies=(enemy,)),),),
+            status=SimpleNamespace(elapsed_seconds=0.0), cell_size=1.0,
+        )
+        first = board._enemy_markers(snapshot)[0][1]
+        snapshot.status.elapsed_seconds = 0.4
+        second = board._enemy_markers(snapshot)[0][1]
+        self.assertNotEqual(first, second)
+        self.assertIs(board.enemy_at(second, snapshot), enemy)
 
     def test_turret_turns_only_from_manual_target_or_attack_event(self) -> None:
         board = BoardView(self.screen, pygame.font.SysFont("arial", 21))
