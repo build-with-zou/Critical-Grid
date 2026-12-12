@@ -2,20 +2,15 @@
 
 WINDOW_SIZE = (1080, 840)
 # Drawing and mouse hit detection share this board origin and cell size.
-BOARD_LEFT, BOARD_TOP, CELL = 35, 132, 18
-PANEL_LEFT = 720
+BOARD_LEFT, BOARD_TOP, CELL = 28, 100, 18
+PANEL_LEFT = 708
 FPS = 60
 
-# Shared colors for terrain, the power grid, enemies, and charge status.
-BACKGROUND = (16, 23, 34)
-PANEL = (25, 36, 51)
+# Shared colors for the HUD, power grid, enemies, and charge status.
+BACKGROUND = (11, 16, 36)
+PANEL = (27, 37, 67)
 TEXT = (232, 239, 244)
-MUTED = (156, 174, 188)
-GRID_LINE = (62, 79, 92)
-GROUND = (42, 58, 68)
-ROUTE = (105, 88, 74)
-MINE_SITE = (113, 92, 45)
-HIGH_GROUND = (57, 80, 102)
+MUTED = (190, 209, 230)
 CHARGED_COLOR = (83, 220, 155)
 LIMITED_COLOR = (245, 186, 83)
 UNCHARGED_COLOR = (243, 103, 101)

@@ -1,106 +1,89 @@
-"""Top resource status and bottom event-message rendering."""
+"""One continuous instrument rail and a two-line message channel."""
 
 from __future__ import annotations
 
 import pygame
 
 from grid_td.game_state import GamePhase, GameSnapshot
-from gui.styles import BACKGROUND, CHARGED_COLOR, LIMITED_COLOR, MUTED, PANEL, TEXT, UNCHARGED_COLOR
+from gui.pixel_ui import AMBER, ICE, INK, PAPER, icon, lettering
+from gui.styles import MUTED, PANEL, TEXT
 
 
 class HUD:
-    """Draw game status without handling input or changing simulation state."""
+    """Draw resources, game time, and command feedback from the latest snapshot."""
 
-    def __init__(
-        self,
-        screen: pygame.Surface,
-        font: pygame.font.Font,
-        small_font: pygame.font.Font,
-        title_font: pygame.font.Font,
-    ) -> None:
+    def __init__(self, screen: pygame.Surface, font: pygame.font.Font,
+                 small_font: pygame.font.Font) -> None:
         self.screen = screen
         self.font = font
         self.small_font = small_font
-        self.title_font = title_font
 
     def draw_status(
         self, snapshot: GameSnapshot, running: bool,
         selected_speed: float = 1.0, effective_speed: float = 1.0,
     ) -> None:
-        """Show snapshot resources and phase alongside frontend pause and speed state."""
-        status = snapshot.status
-        report = status.power
-        activity = (
-            "PLANNING" if status.phase == GamePhase.DAY
-            else "RUNNING" if running and status.phase == GamePhase.NIGHT
-            else "PAUSED" if status.phase == GamePhase.NIGHT
-            else "FINISHED"
-        )
-        pygame.draw.rect(
-            self.screen, PANEL, pygame.Rect(18, 16, 1044, 96), border_radius=8
-        )
-        pygame.draw.rect(self.screen, (63, 88, 99), pygame.Rect(18, 16, 1044, 96), 1, border_radius=8)
-        pygame.draw.rect(self.screen, CHARGED_COLOR, pygame.Rect(18, 16, 5, 96), border_radius=2)
-        self._text("CRITICAL GRID", 34, 25, font=self.title_font)
-        self._text(
-            f"Wave {status.wave_index + 1}: {status.current_wave_name}"
-            f"   {status.phase.value.upper()}   {activity}",
-            339, 26, color=MUTED, font=self.small_font,
-        )
-        speed = f"Speed {selected_speed:g}x"
+        """Keep life, money, power, wave and the actual clock readable at a glance."""
+        status, report = snapshot.status, snapshot.status.power
+        self.screen.fill(PANEL, (0, 0, 1080, 80))
+        self.screen.fill("#52688d", (0, 76, 1080, 3))
+        self.screen.fill(INK, (0, 79, 1080, 3))
+        for x in (151, 294, 504, 646, 845):
+            self.screen.fill(INK, (x, 12, 2, 52))
+            self.screen.fill("#405073", (x + 2, 12, 2, 52))
+
+        for x, symbol, name, value, color, available in (
+            (22, "heart", "Core HP", str(status.core_hp), "#ff9185", 79),
+            (169, "coin", "Gold", str(status.gold), AMBER, 78),
+            (313, "power", "Supply / Demand", f"{report.total_supply}/{report.total_demand}", PAPER, 140),
+            (519, None, "Grid output", f"{report.efficiency:.0%}",
+             ICE if report.efficiency >= 1 else AMBER, 116),
+            (665, None, "Debt", str(status.debt), AMBER if status.debt else PAPER, 68),
+        ):
+            if symbol:
+                self.screen.blit(icon(symbol, 3), (x, 20))
+                x += 43
+            self._text(name, x, 9, MUTED, self.small_font)
+            digits = lettering(value, 3, color, 1)
+            if digits.get_width() > available:
+                digits = lettering(value, 2, color)
+            if digits.get_width() > available:
+                digits = pygame.transform.scale(digits, (available, digits.get_height()))
+            self.screen.blit(digits, digits.get_rect(midleft=(x, 47)))
+
+        day = status.phase == GamePhase.DAY
+        self.screen.blit(icon("sun" if day else "moon", 3), (862, 19))
+        phase = status.phase.value.upper()
+        if status.phase == GamePhase.NIGHT and not running:
+            phase = "PAUSED"
+        wave = status.current_wave_name or f"Wave {status.wave_index + 1}"
+        if self.font.size(f"{wave}    {phase}")[0] > 160:
+            wave = f"Wave {status.wave_index + 1}"
+        label = phase if status.is_finished else f"{wave}    {phase}"
+        self._text(label, 910, 12, PAPER, self.font)
+        speed = f"{selected_speed:g}x"
+        detail = f"{status.elapsed_seconds:.1f}s     {speed}"
         if effective_speed < selected_speed:
-            speed += f"   BULLET TIME {effective_speed:g}x"
-        self._text(
-            f"Time {status.elapsed_seconds:.1f}s   {speed}",
-            339, 50, color=MUTED, font=self.small_font,
-        )
-        resources = (
-            ("GOLD", str(status.gold), (245, 198, 105), 130),
-            ("DEBT", str(status.debt), LIMITED_COLOR, 130),
-            ("CORE HP", str(status.core_hp), UNCHARGED_COLOR, 150),
-            ("POWER", f"{report.total_supply}/{report.total_demand}", CHARGED_COLOR, 170),
-            ("GRID OUTPUT", f"{report.efficiency:.0%}", CHARGED_COLOR, 170),
-        )
-        x = 34
-        for label, value, color, width in resources:
-            pygame.draw.rect(self.screen, BACKGROUND, pygame.Rect(x, 74, width, 32), border_radius=4)
-            self._text(label, x + 8, 80, color=MUTED, font=self.small_font)
-            self._text(value, x + width - self.small_font.size(value)[0] - 8, 80,
-                       color=color, font=self.small_font)
-            x += width + 8
+            detail = f"{status.elapsed_seconds:.1f}s   {speed}  >  {effective_speed:g}x"
+        self._text(detail, 910, 41, ICE, self.small_font)
 
     def draw_message(self, message: str) -> None:
-        """Wrap the event message by rendered width and show at most two lines."""
-        pygame.draw.rect(
-            self.screen, PANEL, pygame.Rect(18, 744, 1044, 80), border_radius=8
-        )
-        pygame.draw.rect(self.screen, (63, 88, 99), pygame.Rect(18, 744, 1044, 80), 1, border_radius=8)
-        pygame.draw.rect(self.screen, CHARGED_COLOR, pygame.Rect(18, 744, 4, 80), border_radius=2)
-        self._text("EVENT", 34, 753, color=MUTED, font=self.small_font)
-        words = message.split()
-        lines: list[str] = []
-        current = ""
-        for word in words:
-            candidate = f"{current} {word}".strip()
-            # Measure rendered width so variable-width text stays inside the panel.
-            if current and self.small_font.size(candidate)[0] > 1000:
-                lines.append(current)
-                current = word
+        """Reserve two lines for rejection reasons, actions and settlement messages."""
+        self.screen.fill("#131e38", (20, 754, 664, 70))
+        self.screen.fill("#405071", (20, 754, 664, 2))
+        for x in (38, 47):
+            pygame.draw.lines(self.screen, AMBER, False, [(x, 782), (x + 7, 789), (x, 796)], 3)
+        lines = [""]
+        for word in message.split():
+            candidate = f"{lines[-1]} {word}".strip()
+            if lines[-1] and self.small_font.size(candidate)[0] > 587:
+                lines.append(word)
             else:
-                current = candidate
-        if current:
-            lines.append(current)
-        for index, line in enumerate(lines[:2]):
-            self._text(line, 34, 776 + index * 22, font=self.small_font)
+                lines[-1] = candidate
+        y = 767 if len(lines) > 1 else 778
+        for line in lines[:2]:
+            self._text(line, 71, y, TEXT, self.small_font)
+            y += 22
 
-    def _text(
-        self,
-        value: str,
-        x: int,
-        y: int,
-        *,
-        color: tuple[int, int, int] = TEXT,
-        font: pygame.font.Font | None = None,
-    ) -> None:
-        surface = (font or self.font).render(value, True, color)
-        self.screen.blit(surface, (x, y))
+    def _text(self, value: str, x: int, y: int, color: pygame.ColorLike,
+              font: pygame.font.Font) -> None:
+        self.screen.blit(font.render(value, True, color), (x, y))

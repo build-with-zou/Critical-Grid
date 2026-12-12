@@ -10,9 +10,12 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
 
-from grid_td.game_state import GameEvent, GameEventType
+from grid_td.game_state import GameEvent, GameEventType, GameState
+from grid_td.levels import load_demo_level
 from grid_td.position import WorldPosition
 from gui.board_view import BoardView
+from gui.landscape import terrain_art
+from gui.styles import CELL
 
 
 class WorldArtTests(unittest.TestCase):
@@ -49,6 +52,21 @@ class WorldArtTests(unittest.TestCase):
         second = board._enemy_markers(snapshot)[0][1]
         self.assertNotEqual(first, second)
         self.assertIs(board.enemy_at(second, snapshot), enemy)
+
+    def test_night_terrain_does_not_tint_the_campaign_preview(self) -> None:
+        """The shared daytime surface must survive lighting and play unchanged."""
+        game = GameState.from_level(load_demo_level())
+        day = game.snapshot()
+        field = terrain_art(day)
+        original = pygame.image.tobytes(field, "RGB")
+        self.assertEqual(field.get_size(), (day.width * CELL, day.height * CELL))
+        game.start_next_wave()
+        night = game.snapshot()
+        board = BoardView(self.screen, pygame.font.SysFont("arial", 21))
+        board.draw(night, None, None, None, None)
+        self.assertNotEqual(original, pygame.image.tobytes(terrain_art(night), "RGB"))
+        self.assertEqual(original, pygame.image.tobytes(terrain_art(day), "RGB"))
+        self.assertEqual(game.snapshot(), night)
 
     def test_turret_turns_only_from_manual_target_or_attack_event(self) -> None:
         board = BoardView(self.screen, pygame.font.SysFont("arial", 21))

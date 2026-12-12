@@ -48,14 +48,15 @@ class CriticalGridGUI:
         self.manager = pygame_gui.UIManager(WINDOW_SIZE)
         self.font = pygame.font.SysFont("arial", 21)
         self.small_font = pygame.font.SysFont("arial", 17)
-        self.title_font = pygame.font.SysFont("arial", 30, bold=True)
 
         self.game = GameState.from_level(level)
         self.board = BoardView(self.screen, self.font)
-        self.sidebar = Sidebar(self.screen, self.manager, self.small_font, self.font)
-        self.hud = HUD(self.screen, self.font, self.small_font, self.title_font)
-        self.intel = IntelView(self.screen, self.manager, self.small_font)
-        self.menu = MenuView(self.screen, level)
+        self.sidebar = Sidebar(
+            self.screen, self.manager, self.small_font, self.board.catalog, self.board.enemy_sprites,
+        )
+        self.hud = HUD(self.screen, self.font, self.small_font)
+        self.intel = IntelView(self.screen, self.manager, self.small_font, self.board.enemy_sprites)
+        self.menu = MenuView(self.screen, level, self.game.snapshot())
         self.view = "start"
         self.running = False
         self.selected_kind: str | None = None
@@ -65,7 +66,7 @@ class CriticalGridGUI:
         self.inspected_position: Position | None = None
         self.simulation_accumulator = 0.0
         self.speed_multiplier = 1.0
-        self.message = "Plan your grid. Select a building, then click a small-cell anchor."
+        self.message = "Choose a building, then click the map to place it."
         self.sidebar.set_phase(GamePhase.DAY, self.running)
 
     def _handle_menu_action(self, action: str | None) -> None:
@@ -90,9 +91,8 @@ class CriticalGridGUI:
             self.selected_enemy_id = None
             self.targeting_mode = False
             self.inspected_position = None
-            self.sidebar.update_build_selection(self.selected_kind)
             self.message = (
-                f"Choose an anchor for {self.selected_kind.replace('_', ' ')}."
+                f"Choose a site for {self.selected_kind.replace('_', ' ')}."
                 if self.selected_kind else "Build cancelled. Click the map to inspect."
             )
         elif button == self.sidebar.run_button:
@@ -206,7 +206,6 @@ class CriticalGridGUI:
         """Cancel construction or targeting without changing the selected building."""
         self.selected_kind = None
         self.targeting_mode = False
-        self.sidebar.update_build_selection(None)
         self.message = "Command cancelled. Click the map to inspect."
 
     def _handle_board_click(self, mouse_pos: tuple[int, int]) -> None:
@@ -260,7 +259,6 @@ class CriticalGridGUI:
                 if not placed.connected_to_grid:
                     self.message += " Connect it to the core before it can attack."
             self.selected_kind = None
-            self.sidebar.update_build_selection(None)
 
     def _selected_building(self, snapshot: GameSnapshot) -> BuildingSnapshot | None:
         """Resolve a selected ID from the current snapshot after core changes."""
@@ -295,7 +293,6 @@ class CriticalGridGUI:
         if snapshot.status.is_finished:
             self.targeting_mode = False
             self.selected_kind = None
-            self.sidebar.update_build_selection(None)
 
     def _begin_targeting(self) -> None:
         """Keep the tower selected while the next enemy click chooses its manual target."""
@@ -310,7 +307,6 @@ class CriticalGridGUI:
         self.selected_kind = None
         self.selected_enemy_id = None
         self.targeting_mode = True
-        self.sidebar.update_build_selection(None)
         self.message = f"Choose an enemy for {tower.name}. Escape cancels targeting."
 
     def _assign_selected_target(self, enemy: EnemySnapshot | None) -> None:
@@ -508,7 +504,7 @@ class CriticalGridGUI:
                     self._refresh_selection(snapshot)
                     selected = self._selected_building(snapshot)
                     self.sidebar.update_actions(
-                        snapshot, selected, self.targeting_mode,
+                        snapshot, selected, self.targeting_mode, self.selected_kind,
                     )
                     self.intel.update(snapshot)
                     hover = (

@@ -9,7 +9,7 @@ import pygame_gui
 from pygame_gui.elements import UIButton, UITextBox
 
 from grid_td.game_state import GameSnapshot
-from gui.styles import ATTACK_RANGE_COLOR, PANEL, TEXT
+from gui.pixel_ui import AMBER, PAPER, bezel, caption
 
 
 def overview_lines(snapshot: GameSnapshot) -> tuple[str, ...]:
@@ -68,24 +68,28 @@ class IntelView:
 
     def __init__(
         self, screen: pygame.Surface, manager: pygame_gui.UIManager, font: pygame.font.Font,
+        enemies: dict[str, pygame.Surface],
     ) -> None:
         """Place the panel and its page controls in the space below the map legend."""
         self.screen = screen
         self.font = font
+        self.enemies = {kind: pygame.transform.scale_by(sprite, 2) for kind, sprite in enemies.items()}
+        self.wave_art = []
+        self.locked_text = ""
         manager.get_theme().load_theme({
             "#wave_intel_text": {
-                "colours": {"dark_bg": "#101722", "normal_text": "#e8eff4", "normal_border": "#3e4f5c"},
-                "misc": {"line_spacing": "1.0", "padding": "6,4"},
+                "colours": {"dark_bg": "#1b2543", "normal_text": "#d9e8f6", "normal_border": "#1b2543"},
+                "misc": {"line_spacing": "1.0", "padding": "2,2", "border_width": "0", "shadow_width": "0"},
             },
         })
         self.overview = UITextBox(
-            "", pygame.Rect(38, 599, 312, 132), manager, object_id="#wave_intel_text",
+            "", pygame.Rect(39, 588, 300, 139), manager, object_id="#wave_intel_text",
         )
         self.details = UITextBox(
-            "", pygame.Rect(360, 599, 320, 132), manager, object_id="#wave_intel_text",
+            "", pygame.Rect(365, 588, 300, 139), manager, object_id="#wave_intel_text",
         )
-        self.groups_button = UIButton(pygame.Rect(510, 571, 75, 25), "Groups", manager, visible=0)
-        self.timeline_button = UIButton(pygame.Rect(589, 571, 91, 25), "Timeline", manager, visible=0)
+        self.groups_button = UIButton(pygame.Rect(485, 547, 83, 32), "Groups", manager, visible=0)
+        self.timeline_button = UIButton(pygame.Rect(574, 547, 91, 32), "Timeline", manager, visible=0)
         self._content = None
 
     def update(self, snapshot: GameSnapshot) -> None:
@@ -98,6 +102,10 @@ class IntelView:
         if content == self._content:
             return
         self._content = content
+        self.wave_art = [
+            self.enemies[kind] for kind in (status.free_intel.enemy_kinds if status.free_intel else ())
+            if kind in self.enemies
+        ]
         self.overview.set_text(self._markup(overview_lines(snapshot)))
         self.show_page(snapshot)
 
@@ -112,15 +120,35 @@ class IntelView:
                 button.hide()
         if intel is not None and intel.is_detailed:
             (self.timeline_button if timeline else self.groups_button).select()
-        self.details.set_text(self._markup(detail_lines(snapshot, timeline)))
+        lines = detail_lines(snapshot, timeline)
+        self.details.set_text(self._markup(lines))
+        if intel is not None and intel.is_detailed:
+            self.details.show()
+        else:
+            self.details.hide()
+            self.locked_text = lines[0]
 
     def draw(self) -> None:
         """Draw the panel frame beneath the managed text boxes and buttons."""
-        pygame.draw.rect(self.screen, PANEL, pygame.Rect(27, 564, 664, 174), border_radius=7)
-        for title, x, color in (
-            ("WAVE OVERVIEW", 38, ATTACK_RANGE_COLOR), ("DETAILED INTEL", 360, TEXT),
-        ):
-            self.screen.blit(self.font.render(title, True, color), (x, 575))
+        bezel(self.screen, pygame.Rect(20, 537, 664, 207))
+        self.screen.fill("#465778", (349, 556, 2, 167))
+        caption(self.screen, "INCOMING", (86, 564), 2, PAPER)
+        for i, art in enumerate(self.wave_art):
+            self.screen.blit(art, (158 + i * 36, 550))
+        if self.details.visible:
+            caption(self.screen, "INTEL", (404, 564), 2, AMBER)
+        else:
+            caption(self.screen, "WAVE INTEL", (521, 564), 2, AMBER)
+            lines = [""]
+            for word in self.locked_text.split():
+                candidate = f"{lines[-1]} {word}".strip()
+                if self.font.size(candidate)[0] > 259:
+                    lines.append(word)
+                else:
+                    lines[-1] = candidate
+            for i, line in enumerate(lines):
+                text = self.font.render(line, True, "#c1d5e9")
+                self.screen.blit(text, text.get_rect(center=(521, 613 + i * 24)))
 
     @staticmethod
     def _markup(lines: tuple[str, ...]) -> str:
