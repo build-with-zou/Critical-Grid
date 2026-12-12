@@ -184,6 +184,18 @@ class Sidebar:
         pygame.draw.rect(
             self.screen, PANEL, pygame.Rect(PANEL_LEFT, 132, 347, 606), border_radius=7
         )
+        pygame.draw.rect(
+            self.screen, (63, 88, 99), pygame.Rect(PANEL_LEFT, 132, 347, 606), 1,
+            border_radius=7,
+        )
+        pygame.draw.rect(
+            self.screen, (16, 28, 41), pygame.Rect(PANEL_LEFT + 9, 533, 329, 195),
+            border_radius=5,
+        )
+        pygame.draw.line(
+            self.screen, (73, 100, 110), (PANEL_LEFT + 16, 534),
+            (PANEL_LEFT + 330, 534), 1,
+        )
         self._text("BUILD", PANEL_LEFT + 16, 143, (232, 239, 244), self.heading_font)
         mode = (
             "TARGET MODE: CLICK AN ENEMY" if targeting

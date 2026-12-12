@@ -5,7 +5,7 @@ from __future__ import annotations
 import pygame
 
 from grid_td.game_state import GamePhase, GameSnapshot
-from gui.styles import MUTED, PANEL, TEXT
+from gui.styles import BACKGROUND, CHARGED_COLOR, LIMITED_COLOR, MUTED, PANEL, TEXT, UNCHARGED_COLOR
 
 
 class HUD:
@@ -39,6 +39,8 @@ class HUD:
         pygame.draw.rect(
             self.screen, PANEL, pygame.Rect(18, 16, 1044, 96), border_radius=8
         )
+        pygame.draw.rect(self.screen, (63, 88, 99), pygame.Rect(18, 16, 1044, 96), 1, border_radius=8)
+        pygame.draw.rect(self.screen, CHARGED_COLOR, pygame.Rect(18, 16, 5, 96), border_radius=2)
         self._text("CRITICAL GRID", 34, 25, font=self.title_font)
         self._text(
             f"Wave {status.wave_index + 1}: {status.current_wave_name}"
@@ -52,18 +54,28 @@ class HUD:
             f"Time {status.elapsed_seconds:.1f}s   {speed}",
             339, 50, color=MUTED, font=self.small_font,
         )
-        self._text(
-            f"Gold {status.gold}    Debt {status.debt}    Core HP {status.core_hp}"
-            f"    Power {report.total_supply}/{report.total_demand}"
-            f"    Grid efficiency {report.efficiency:.0%}",
-            34, 76, font=self.small_font,
+        resources = (
+            ("GOLD", str(status.gold), (245, 198, 105), 130),
+            ("DEBT", str(status.debt), LIMITED_COLOR, 130),
+            ("CORE HP", str(status.core_hp), UNCHARGED_COLOR, 150),
+            ("POWER", f"{report.total_supply}/{report.total_demand}", CHARGED_COLOR, 170),
+            ("GRID OUTPUT", f"{report.efficiency:.0%}", CHARGED_COLOR, 170),
         )
+        x = 34
+        for label, value, color, width in resources:
+            pygame.draw.rect(self.screen, BACKGROUND, pygame.Rect(x, 74, width, 32), border_radius=4)
+            self._text(label, x + 8, 80, color=MUTED, font=self.small_font)
+            self._text(value, x + width - self.small_font.size(value)[0] - 8, 80,
+                       color=color, font=self.small_font)
+            x += width + 8
 
     def draw_message(self, message: str) -> None:
         """Wrap the event message by rendered width and show at most two lines."""
         pygame.draw.rect(
             self.screen, PANEL, pygame.Rect(18, 744, 1044, 80), border_radius=8
         )
+        pygame.draw.rect(self.screen, (63, 88, 99), pygame.Rect(18, 744, 1044, 80), 1, border_radius=8)
+        pygame.draw.rect(self.screen, CHARGED_COLOR, pygame.Rect(18, 744, 4, 80), border_radius=2)
         self._text("EVENT", 34, 753, color=MUTED, font=self.small_font)
         words = message.split()
         lines: list[str] = []

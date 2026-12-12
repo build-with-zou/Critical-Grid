@@ -66,6 +66,8 @@ These instructions apply to work on the Critical-Grid GUI.
 - Show sprites in previews against a uniform dark ground color without gray map grid lines. Imported sprites also need a terrain-colored backing in the game so the map grid does not show through transparent pixels.
 - Terrain uses subtle 18-by-18-pixel variants with no cell outlines. Keep road, mine site, high ground, blocked area, and normal ground distinct through texture and value, not a drawn grid.
 - Attack towers use separate base and up-facing head PNGs so only the head rotates. Turn toward a manual target or an enemy named by an authoritative `TOWER_ATTACK` event; keep the last orientation when there is no target. Never infer the core's automatic target from proximity. Keep projectile imagery out until that feature is requested.
+- Current enemy art consists of hollow 14-by-14-pixel energy halos with distinct colors and rim details. Floating offsets come from snapshot elapsed time and stable enemy IDs; drawing and mouse picking must share the same marker position.
+- Start and level selection use the same world sprites and quiet orbital forms rather than a background grid. The level card previews terrain from the validated level definition. Keep gameplay HUD resources in labeled, high-contrast groups and preserve room for the map, wave overview, and inspection details.
 
 ## Change scope
 
