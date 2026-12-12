@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from math import atan2, degrees
 from pathlib import Path
 
 import pygame
 
-from grid_td.game_state import BuildPreview, BuildingSnapshot, EnemySnapshot, GameSnapshot
+from grid_td.game_state import BuildPreview, BuildingSnapshot, EnemySnapshot, GameEventType, GameSnapshot
 from grid_td.position import Position, WorldPosition, world_distance
 from gui.styles import (
     ATTACK_RANGE_COLOR,
@@ -17,7 +18,6 @@ from gui.styles import (
     CHARGED_COLOR,
     ENEMY_COLOR,
     ENEMY_COLORS,
-    GRID_LINE,
     GROUND,
     HIGH_GROUND,
     LIMITED_COLOR,
@@ -44,6 +44,25 @@ class BoardView:
         self.small_font = pygame.font.SysFont("arial", 12, bold=True)
         self.legend_font = pygame.font.SysFont("arial", 14)
         self.building_sprites = self._load_building_sprites()
+        assets = Path(__file__).resolve().parent / "assets"
+        self.turret_parts = {
+            kind: (
+                pygame.image.load(str(assets / "buildings" / f"{kind}-base.png")).convert_alpha(),
+                pygame.image.load(str(assets / "buildings" / f"{kind}-head.png")).convert_alpha(),
+            ) for kind in ("gun_tower", "cannon_tower", "slow_tower")
+        }
+        self.enemy_sprites = {
+            name: pygame.image.load(str(assets / "enemies" / f"{name}.png")).convert_alpha()
+            for name in ("basic", "fast", "armored", "saboteur")
+        }
+        self.terrain_sprites = {
+            kind: tuple(
+                pygame.image.load(str(assets / "terrain" / f"{kind}-{index}.png")).convert()
+                for index in range(4)
+            ) for kind in ("ground", "route", "mine_site", "high_ground", "illegal")
+        }
+        self.turret_angles: dict[int, float] = {}
+        self.turret_targets: dict[int, int] = {}
 
     @staticmethod
     def _load_building_sprites() -> dict[str, pygame.Surface]:
@@ -52,7 +71,8 @@ class BoardView:
         selected = {
             "core": "core-v2.png",
             "mine": "mine-v1.png",
-            "gun_tower": "gun-tower-v2.png",
+            "power_plant": "power_plant.png",
+            "power_node": "power_node.png",
         }
         sprites: dict[str, pygame.Surface] = {}
         for kind, filename in selected.items():
@@ -109,6 +129,7 @@ class BoardView:
         preview: BuildPreview | None,
         selected_enemy_id: int | None = None,
         selected_power_preview: BuildPreview | None = None,
+        frame_seconds: float = 1 / 60,
     ) -> None:
         """Layer snapshot routes and power links under units and selection outlines."""
         board_rect = pygame.Rect(
@@ -123,14 +144,9 @@ class BoardView:
         for row in snapshot.board:
             for cell in row:
                 rect = self._cell_rect(cell.position)
-                color = {
-                    "route": ROUTE,
-                    "mine_site": MINE_SITE,
-                    "high_ground": HIGH_GROUND,
-                    "illegal": PANEL,
-                }.get(cell.terrain, GROUND)
-                pygame.draw.rect(self.screen, color, rect.inflate(-1, -1))
-                pygame.draw.rect(self.screen, GRID_LINE, rect, 1)
+                tiles = self.terrain_sprites.get(cell.terrain, self.terrain_sprites["ground"])
+                variant = (cell.position.x * 7 + cell.position.y * 13) % len(tiles)
+                self.screen.blit(tiles[variant], rect.topleft)
                 if cell.building is not None:
                     buildings[cell.building.id] = cell.building
 
@@ -161,6 +177,7 @@ class BoardView:
             points = [self._world_point(point, snapshot) for point in enemy.path]
             pygame.draw.lines(self.screen, ENEMY_ROUTE_COLOR, False, points, 2)
         self._draw_entrances(snapshot)
+        self._update_turret_aim(snapshot, buildings, frame_seconds)
         self._draw_buildings(buildings, selected_building_id)
         if selected is not None and preview is None:
             self._draw_power_links(snapshot, selected, buildings)
@@ -370,18 +387,62 @@ class BoardView:
                 if neighbor not in cells:
                     pygame.draw.line(self.screen, color, start, end)
 
+    def _update_turret_aim(
+        self, snapshot: GameSnapshot, buildings: dict[int, BuildingSnapshot],
+        frame_seconds: float,
+    ) -> None:
+        """Turn heads toward manual targets or targets recorded by actual attacks."""
+        enemies = {
+            enemy.id: enemy for row in snapshot.board for cell in row for enemy in cell.enemies
+        }
+        live_towers = {b.id for b in buildings.values() if b.kind in self.turret_parts}
+        self.turret_angles = {key: angle for key, angle in self.turret_angles.items() if key in live_towers}
+        self.turret_targets = {key: target for key, target in self.turret_targets.items() if key in live_towers}
+        attack_positions: dict[int, WorldPosition] = {}
+        for event in snapshot.events:
+            if event.type == GameEventType.TOWER_ATTACK and event.source_id in live_towers:
+                if event.target_id is not None:
+                    self.turret_targets[event.source_id] = event.target_id
+                if event.position is not None:
+                    attack_positions[event.source_id] = event.position
+        for tower in buildings.values():
+            if tower.id not in live_towers:
+                continue
+            target_id = tower.target_enemy_id or self.turret_targets.get(tower.id)
+            target = enemies.get(target_id)
+            target_position = target.world_position if target is not None else attack_positions.get(tower.id)
+            if target_position is None:
+                continue
+            dx = target_position.x - tower.center.x
+            dy = target_position.y - tower.center.y
+            if dx == 0 and dy == 0:
+                continue
+            desired = -degrees(atan2(dx, -dy))
+            current = self.turret_angles.get(tower.id, 0.0)
+            delta = (desired - current + 180) % 360 - 180
+            turn = max(-540 * frame_seconds, min(540 * frame_seconds, delta))
+            self.turret_angles[tower.id] = current + turn
+
     def _draw_buildings(
         self, buildings: dict[int, BuildingSnapshot], selected_building_id: int | None
     ) -> None:
         """Draw each footprint once, preserving art paths and overlaying live health."""
         for building in buildings.values():
             rect = self._building_rect(building)
+            parts = self.turret_parts.get(building.kind)
             sprite = self.building_sprites.get(building.kind)
+            if parts is not None:
+                sprite = parts[0]
             if sprite is not None:
                 # A solid terrain backing keeps map lines out of transparent art.
                 backing = MINE_SITE if building.kind == "mine" else GROUND
                 pygame.draw.rect(self.screen, backing, rect)
                 self.screen.blit(sprite, sprite.get_rect(center=rect.center))
+                if parts is not None:
+                    rotated = pygame.transform.rotate(
+                        parts[1], self.turret_angles.get(building.id, 0.0)
+                    )
+                    self.screen.blit(rotated, rotated.get_rect(center=rect.center))
             else:
                 color = SYMBOL_COLORS.get(building.symbol, (156, 174, 188))
                 pygame.draw.rect(self.screen, color, rect.inflate(-8, -8), border_radius=5)
@@ -426,8 +487,12 @@ class BoardView:
         """Draw stable-ID enemies with armor, slow, inspection, and manual-target cues."""
         for enemy, center in self._enemy_markers(snapshot):
             color = ENEMY_COLORS.get(enemy.name, ENEMY_COLOR)
-            pygame.draw.circle(self.screen, color, center, 5)
-            pygame.draw.circle(self.screen, BACKGROUND, center, 5, 1)
+            sprite = self.enemy_sprites.get(enemy.name.lower())
+            if sprite is None:
+                pygame.draw.circle(self.screen, color, center, 5)
+                pygame.draw.circle(self.screen, BACKGROUND, center, 5, 1)
+            else:
+                self.screen.blit(sprite, sprite.get_rect(center=center))
             if enemy.is_slowed:
                 pygame.draw.circle(self.screen, (111, 214, 228), center, 7, 1)
             if enemy.id == selected_enemy_id:

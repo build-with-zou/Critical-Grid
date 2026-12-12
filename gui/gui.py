@@ -542,6 +542,7 @@ class CriticalGridGUI:
                         self.inspected_position, hover, preview,
                         self.selected_enemy_id,
                         selected_power_preview,
+                        dt,
                     )
                     self.sidebar.draw(
                         snapshot, self.selected_kind, self.inspected_position,

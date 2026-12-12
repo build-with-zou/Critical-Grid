@@ -1,0 +1,76 @@
+"""Focused checks for sprite coverage and event-driven turret orientation."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from types import SimpleNamespace
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+
+import pygame
+
+from grid_td.game_state import GameEvent, GameEventType
+from grid_td.position import WorldPosition
+from gui.board_view import BoardView
+
+
+class WorldArtTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.screen = pygame.display.set_mode((1080, 840))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        pygame.quit()
+
+    def test_every_current_building_and_enemy_has_art(self) -> None:
+        board = BoardView(self.screen, pygame.font.SysFont("arial", 21))
+        self.assertEqual(set(board.building_sprites) | set(board.turret_parts), {
+            "core", "mine", "power_plant", "power_node",
+            "gun_tower", "cannon_tower", "slow_tower",
+        })
+        self.assertEqual(set(board.enemy_sprites), {
+            "basic", "fast", "armored", "saboteur",
+        })
+
+    def test_turret_turns_only_from_manual_target_or_attack_event(self) -> None:
+        board = BoardView(self.screen, pygame.font.SysFont("arial", 21))
+        tower = SimpleNamespace(
+            id=1, kind="gun_tower", target_enemy_id=None,
+            center=WorldPosition(5, 5),
+        )
+        enemy = SimpleNamespace(id=2, world_position=WorldPosition(9, 5))
+        snapshot = SimpleNamespace(
+            board=((SimpleNamespace(enemies=(enemy,)),),), events=(),
+        )
+        board._update_turret_aim(snapshot, {1: tower}, 1.0)
+        self.assertNotIn(1, board.turret_angles)
+
+        snapshot.events = (GameEvent(
+            GameEventType.TOWER_ATTACK, source_id=1, target_id=2,
+            position=enemy.world_position,
+        ),)
+        board._update_turret_aim(snapshot, {1: tower}, 1.0)
+        self.assertAlmostEqual(board.turret_angles[1], -90)
+
+        tower.target_enemy_id = 2
+        enemy.world_position = WorldPosition(5, 1)
+        snapshot.events = ()
+        board._update_turret_aim(snapshot, {1: tower}, 1.0)
+        self.assertAlmostEqual(board.turret_angles[1], 0)
+
+        # A lethal shot still has an event position after the enemy leaves the board.
+        tower.target_enemy_id = None
+        snapshot.board = ((SimpleNamespace(enemies=()),),)
+        snapshot.events = (GameEvent(
+            GameEventType.TOWER_ATTACK, source_id=1, target_id=2,
+            position=WorldPosition(1, 5),
+        ),)
+        board._update_turret_aim(snapshot, {1: tower}, 1.0)
+        self.assertAlmostEqual(abs(board.turret_angles[1]), 90)
+
+
+if __name__ == "__main__":
+    unittest.main()

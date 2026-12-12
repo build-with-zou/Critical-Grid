@@ -59,11 +59,13 @@ These instructions apply to work on the Critical-Grid GUI.
 
 ## Sprite art and previews
 
-- Keep building sprites legible at the current 3-by-3-cell, 54-by-54-pixel footprint. New building candidates use a 48-by-48-pixel transparent canvas and leave a small margin inside the footprint. The GUI currently selects `core-v2.png`, `mine-v1.png`, and `gun-tower-v2.png` by snapshot building kind.
+- Keep building sprites legible at the current 3-by-3-cell, 54-by-54-pixel footprint. Building art uses a 48-by-48-pixel transparent canvas and leaves a small margin inside the footprint. The GUI loads sprites for every current building kind.
 - Use a consistent top-down, slightly raised view, dark outlines, restrained engineering-console colors, and a clear silhouette for each building role. Prefer readable machinery over tiny decorative detail.
 - Save editable LibreSprite sources beside their transparent PNG exports under `gui/assets/buildings/`. Keep review previews under `gui/assets/previews/`; scale pixel art for review with nearest-neighbor sampling.
 - Do not bake terrain grid lines, status rings, selection borders, HP bars, labels, or other snapshot-dependent UI into a sprite. Render those states separately in the GUI. Imported sprites omit the normal green power ring, while `LOW` and `OFF` warnings remain visible.
 - Show sprites in previews against a uniform dark ground color without gray map grid lines. Imported sprites also need a terrain-colored backing in the game so the map grid does not show through transparent pixels.
+- Terrain uses subtle 18-by-18-pixel variants with no cell outlines. Keep road, mine site, high ground, blocked area, and normal ground distinct through texture and value, not a drawn grid.
+- Attack towers use separate base and up-facing head PNGs so only the head rotates. Turn toward a manual target or an enemy named by an authoritative `TOWER_ATTACK` event; keep the last orientation when there is no target. Never infer the core's automatic target from proximity. Keep projectile imagery out until that feature is requested.
 
 ## Change scope
 
