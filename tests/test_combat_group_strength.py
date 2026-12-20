@@ -59,9 +59,9 @@ class GroupStrengthTest(unittest.TestCase):
         cannon = run_group("cannon_tower")
         gun = run_group("gun_tower")
 
-        self.assertAlmostEqual(cannon.time_to_clear, 4.0, places=6)
+        self.assertAlmostEqual(cannon.time_to_clear, 4.65, places=6)
         self.assertEqual(cannon.remaining_enemies, 0)
-        self.assertAlmostEqual(gun.time_to_clear, 5.0, places=6)
+        self.assertAlmostEqual(gun.time_to_clear, 5.45, places=6)
         self.assertEqual(gun.remaining_enemies, 0)
         self.assertLess(cannon.time_to_clear, gun.time_to_clear)
 

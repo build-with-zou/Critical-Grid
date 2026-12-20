@@ -73,14 +73,23 @@ class EventTest(unittest.TestCase):
 
         game.step(0.0)
 
+        launch_events = game.events
+        self.assertEqual(
+            [event.type for event in launch_events],
+            [GameEventType.TOWER_ATTACK],
+        )
+        attack = launch_events[0]
+        self.assertEqual(attack.source_id, tower.id)
+        self.assertEqual(attack.target_id, enemy.id)
+        self.assertEqual(attack.projectile_id, 1)
+        self.assertGreater(attack.travel_time or 0, 0)
+        self.assertEqual(enemy.hp, 1.0)
+
+        game.step(0.5)
+
         types = [event.type for event in game.events]
-        self.assertIn(GameEventType.TOWER_ATTACK, types)
         self.assertIn(GameEventType.ENEMY_DAMAGED, types)
         self.assertIn(GameEventType.ENEMY_DEFEATED, types)
-        attack = next(
-            event for event in game.events
-            if event.type is GameEventType.TOWER_ATTACK
-        )
         damaged = next(
             event for event in game.events
             if event.type is GameEventType.ENEMY_DAMAGED
@@ -89,8 +98,6 @@ class EventTest(unittest.TestCase):
             event for event in game.events
             if event.type is GameEventType.ENEMY_DEFEATED
         )
-        self.assertEqual(attack.source_id, tower.id)
-        self.assertEqual(attack.target_id, enemy.id)
         self.assertEqual(damaged.source_id, tower.id)
         self.assertEqual(damaged.target_id, enemy.id)
         self.assertEqual(damaged.amount, 1.0)
@@ -114,6 +121,7 @@ class EventTest(unittest.TestCase):
         game.enemies = [lead, follower]
 
         game.step(0.0)
+        game.step(1.0)
 
         damaged = [
             event for event in game.events

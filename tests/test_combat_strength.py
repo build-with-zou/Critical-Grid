@@ -73,37 +73,37 @@ class SingleTargetStrengthTest(unittest.TestCase):
     def test_gun_tower_vs_basic(self) -> None:
         result = run_duel("gun_tower", "basic")
 
-        self.assertAlmostEqual(result.time_to_kill, 2.0, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 2.5, places=6)
         self.assertEqual(result.shots, 3)
 
     def test_gun_tower_vs_armored(self) -> None:
         result = run_duel("gun_tower", "armored")
 
-        self.assertAlmostEqual(result.time_to_kill, 11.0, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 11.5, places=6)
         self.assertEqual(result.shots, 12)
 
     def test_cannon_tower_vs_basic(self) -> None:
         result = run_duel("cannon_tower", "basic")
 
-        self.assertAlmostEqual(result.time_to_kill, 2.0, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 2.75, places=6)
         self.assertEqual(result.shots, 2)
 
     def test_cannon_tower_vs_armored(self) -> None:
         result = run_duel("cannon_tower", "armored")
 
-        self.assertAlmostEqual(result.time_to_kill, 6.0, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 6.75, places=6)
         self.assertEqual(result.shots, 4)
 
     def test_slow_tower_vs_basic(self) -> None:
         result = run_duel("slow_tower", "basic")
 
-        self.assertAlmostEqual(result.time_to_kill, 13.5, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 14.1, places=6)
         self.assertEqual(result.shots, 10)
 
     def test_slow_tower_vs_armored(self) -> None:
         result = run_duel("slow_tower", "armored")
 
-        self.assertAlmostEqual(result.time_to_kill, 34.5, places=6)
+        self.assertAlmostEqual(result.time_to_kill, 35.1, places=6)
         self.assertEqual(result.shots, 24)
 
 
