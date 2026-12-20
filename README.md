@@ -364,7 +364,8 @@ contract:
 `GameState` owns the authoritative logical clock. Each call to
 `game.step(seconds)` during NIGHT advances that finite, non-negative duration
 through the wave scheduler, tower cooldowns, overload timers, enemy movement,
-and `elapsed_seconds`. The core splits large calls into fixed
+and `elapsed_seconds`. The planned tower projectile queue will use this same
+logical clock. The core splits large calls into fixed
 `GameState.FIXED_STEP_SECONDS` (`0.05`) slices, with a final exact remainder, so
 `step(1.0)` and twenty `step(0.05)` calls produce the same sub-step sequence.
 The core does not start its own timer or event loop.
@@ -390,6 +391,14 @@ public `step()` call. Event types include `ENEMY_SPAWNED`, `TOWER_ATTACK`,
 `amount` the applied damage or reward, and `position` the affected world
 position. Power events set `connected` to the new connectivity state. Events
 are read-only and do not change command interfaces.
+
+The current prototype applies tower damage immediately when `TOWER_ATTACK` is
+recorded. The planned combat timing change will split this into projectile
+launch and impact. `TOWER_ATTACK` will represent launch, while `ENEMY_DAMAGED`
+will be recorded only after a logical travel time. A launched projectile locks
+its enemy ID, does not retarget if that enemy dies, and still hits if the enemy
+leaves the original range. Tower cooldown starts at launch so projectiles can
+overlap. Enemy attacks on buildings keep their current immediate-hit behavior.
 
 ### Construction Invariants
 
@@ -653,6 +662,7 @@ The current prototype is smaller than the full V0.2 design. The main remaining
 work is:
 
 - Pathfinding finalization: GUI path previews and route-aware build previews.
+- Tower combat timing: separate projectile launch from delayed enemy impact.
 - Combat completion: enemy attacks on more building types.
 - Additional level documents and GUI level selection.
 - GUI feedback that consumes `snapshot().events` for attack, damage, defeat,
