@@ -100,6 +100,27 @@ class GameEvent:
     amount: float | int | None = None
     position: WorldPosition | None = None
     connected: bool | None = None
+    projectile_id: int | None = None
+    travel_time: float | None = None
+
+
+@dataclass
+class TowerProjectile:
+    """A launched tower attack waiting for its impact boundary.
+
+    Damage and effect parameters are copied at launch so later power, health,
+    overload, or tower-removal changes cannot rewrite an attack already fired.
+    """
+
+    id: int
+    tower_id: int
+    target_enemy_id: int
+    damage: float
+    remaining_time: float
+    travel_time: float
+    splash_radius: float = 0.0
+    splash_damage_ratio: float = 0.0
+    slow_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -457,6 +478,8 @@ class GameState:
         # The upcoming wave index exists during planning, but its clock must
         # not start until the player explicitly ends the day.
         self.wave_runner: WaveRunner | None = None
+        self._projectiles: list[TowerProjectile] = []
+        self._next_projectile_id = 1
         self.next_building_id = max(
             (building.id for building in self.buildings), default=0
         ) + 1
@@ -1369,10 +1392,11 @@ class GameState:
                 allowed so callers can process night events scheduled at zero.
 
         Order:
-            Spawn due enemies first, recalculate power, run tower attacks,
-            advance enemies, and finally resolve enemy attacks on buildings.
-            This lets towers respond to newly spawned enemies while building
-            attacks use the enemies' updated positions.
+            Advance existing tower projectiles, spawn due enemies, recalculate
+            power, launch new tower attacks, advance enemies, resolve projectile
+            impacts, and finally resolve enemy attacks on buildings.
+            This lets towers respond to newly spawned enemies while impacts use
+            the enemies' updated positions at the fixed-step boundary.
 
         Side effects:
             Changes the shared logical clock, wave runner state, building
@@ -1400,6 +1424,8 @@ class GameState:
         # time even though enemies and cooldowns were already using floats.
         self.elapsed_seconds += delta
 
+        self._advance_projectiles(delta)
+
         if self.wave_runner is not None:
             for enemy in self.wave_runner.step(delta):
                 enemy.id = self._next_enemy_id()
@@ -1421,6 +1447,7 @@ class GameState:
         self._refresh_saboteur_targets()
         self._advance_enemies(delta)
         if self.core_hp > 0:
+            self._resolve_projectiles()
             self._enemies_attack_buildings(delta)
             before_power = self._connected_state()
             self.recalculate_power()
@@ -1674,14 +1701,24 @@ class GameState:
             for enemy in self.enemies
         )
 
-    def _towers_attack(self, seconds: float) -> None:
-        """Tick tower timers, run available attacks, and settle kill rewards.
+    def _advance_projectiles(self, seconds: float) -> None:
+        """Advance already-launched projectiles by one fixed logical slice."""
+        active_enemy_ids = {enemy.id for enemy in self.enemies if enemy.is_alive}
+        self._projectiles = [
+            projectile for projectile in self._projectiles
+            if projectile.target_enemy_id in active_enemy_ids
+        ]
+        for projectile in self._projectiles:
+            projectile.remaining_time = max(
+                0.0, projectile.remaining_time - seconds
+            )
 
-        Each tower can attack at most once per fixed logical sub-step; large
-        public steps are split by :meth:`step`, so the full attack cadence is
-        preserved. Rewards are paid immediately at the end of the attack phase,
-        and dead enemies are removed here so they do not enter the movement
-        phase.
+    def _towers_attack(self, seconds: float) -> None:
+        """Tick tower timers and launch available attacks.
+
+        Damage is intentionally deferred to ``_resolve_projectiles()``. A
+        tower's cooldown starts at launch, so several projectiles may be in
+        flight at the same time.
         """
         for building in self.buildings:
             if not isinstance(building, Tower):
@@ -1697,31 +1734,92 @@ class GameState:
 
             damage = building.current_damage()
             target_position = self._enemy_world_position(target)
+            distance = world_distance(building.center, target_position)
+            projectile_speed = building.current_projectile_speed()
+            travel_time = max(
+                self.FIXED_STEP_SECONDS,
+                distance / projectile_speed,
+            )
+            projectile_id = self._next_projectile_id
+            self._next_projectile_id += 1
+            self._projectiles.append(TowerProjectile(
+                id=projectile_id,
+                tower_id=building.id,
+                target_enemy_id=target.id,
+                damage=damage,
+                remaining_time=travel_time,
+                travel_time=travel_time,
+                splash_radius=(
+                    building.SPLASH_RADIUS
+                    if isinstance(building, CannonTower) else 0.0
+                ),
+                splash_damage_ratio=(
+                    building.SPLASH_DAMAGE_RATIO
+                    if isinstance(building, CannonTower) else 0.0
+                ),
+                slow_seconds=2.0 if isinstance(building, SlowTower) else 0.0,
+            ))
             self._record_event(GameEvent(
                 GameEventType.TOWER_ATTACK,
                 source_id=building.id,
                 target_id=target.id,
                 amount=damage,
                 position=target_position,
+                projectile_id=projectile_id,
+                travel_time=travel_time,
             ))
+            building.reset_cooldown()
+
+    def _resolve_projectiles(self) -> None:
+        """Apply due projectile impacts in launch order and settle defeats."""
+        due = [
+            projectile for projectile in self._projectiles
+            if projectile.remaining_time <= self.TIME_EPSILON
+        ]
+        if not due:
+            return
+        self._projectiles = [
+            projectile for projectile in self._projectiles
+            if projectile.remaining_time > self.TIME_EPSILON
+        ]
+        damaged_ids: set[int] = set()
+        for projectile in due:
+            target = next(
+                (
+                    enemy for enemy in self.enemies
+                    if enemy.id == projectile.target_enemy_id and enemy.is_alive
+                ),
+                None,
+            )
+            if target is None:
+                continue
+            target_position = self._enemy_world_position(target)
             hp_before = target.hp
-            target.take_damage(damage)
+            target.take_damage(projectile.damage)
             if target.hp < hp_before:
                 self._record_event(GameEvent(
                     GameEventType.ENEMY_DAMAGED,
-                    source_id=building.id,
+                    source_id=projectile.tower_id,
                     target_id=target.id,
                     amount=hp_before - target.hp,
                     position=target_position,
+                    projectile_id=projectile.id,
                 ))
-            if isinstance(building, CannonTower):
-                self._apply_splash_damage(building, target, damage)
-            if isinstance(building, SlowTower):
-                target.apply_slow(2.0)
+                damaged_ids.add(target.id)
+            if projectile.splash_radius > 0:
+                self._apply_splash_damage(
+                    projectile,
+                    target,
+                    projectile.damage * projectile.splash_damage_ratio,
+                    damaged_ids,
+                )
+            if projectile.slow_seconds > 0 and target.is_alive:
+                target.apply_slow(projectile.slow_seconds)
 
-            building.reset_cooldown()
-
-        defeated = [enemy for enemy in self.enemies if not enemy.is_alive]
+        defeated = [
+            enemy for enemy in self.enemies
+            if enemy.id in damaged_ids and not enemy.is_alive
+        ]
         for enemy in defeated:
             self._record_event(GameEvent(
                 GameEventType.ENEMY_DEFEATED,
@@ -1733,7 +1831,11 @@ class GameState:
         self.enemies = [enemy for enemy in self.enemies if enemy.is_alive]
 
     def _apply_splash_damage(
-        self, tower: CannonTower, primary: Enemy, damage: float
+        self,
+        projectile: TowerProjectile,
+        primary: Enemy,
+        damage: float,
+        damaged_ids: set[int],
     ) -> None:
         """Damage other living enemies around the cannon's primary target.
 
@@ -1743,21 +1845,22 @@ class GameState:
         by `Enemy.take_damage()` for every secondary target.
         """
         origin = self._enemy_world_position(primary)
-        splash_damage = damage * tower.SPLASH_DAMAGE_RATIO
         for enemy in self.enemies:
             if enemy is primary or not enemy.is_alive:
                 continue
             position = self._enemy_world_position(enemy)
-            if world_distance(position, origin) <= tower.SPLASH_RADIUS:
+            if world_distance(position, origin) <= projectile.splash_radius:
                 hp_before = enemy.hp
-                enemy.take_damage(splash_damage)
+                enemy.take_damage(damage)
                 if enemy.hp < hp_before:
+                    damaged_ids.add(enemy.id)
                     self._record_event(GameEvent(
                         GameEventType.ENEMY_DAMAGED,
-                        source_id=tower.id,
+                        source_id=projectile.tower_id,
                         target_id=enemy.id,
                         amount=hp_before - enemy.hp,
                         position=position,
+                        projectile_id=projectile.id,
                     ))
 
     def _select_target(self, tower: Tower) -> Enemy | None:
