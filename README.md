@@ -34,8 +34,9 @@ slice spawns due enemies and assigns their paths, recalculates power, lets
 connected towers attack, advances enemies, then resolves breach attacks and
 saboteur attacks on power plants and nodes. Wave settlement is separate:
 `end_wave()` applies
-mine income, debt interest, and repair costs, while `start_next_wave()` creates
-the next spawn runner.
+mine income, debt interest, and repair costs. Settlement clamps gold at zero and
+capitalizes any unpaid mandatory costs as debt. `start_next_wave()` creates the
+next spawn runner.
 
 Presentation layers should read through `GameState.snapshot()` rather than
 accessing mutable state lists and counters directly. The snapshot contains a
