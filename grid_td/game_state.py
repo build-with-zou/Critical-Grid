@@ -1183,6 +1183,8 @@ class GameState:
             raise ValueError("Overload duration must be a finite positive number.")
 
         tower = self.find_tower(building_id)
+        if tower.is_destroyed:
+            raise ValueError("Cannot overload a destroyed tower.")
         tower.overload(duration)
         tower.needs_repair = True
         self.debt += 10

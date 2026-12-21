@@ -63,6 +63,16 @@ class EmergencyValidationTest(unittest.TestCase):
         self.assertEqual(self.game.debt, 10)
         self.assertEqual(self.game.gold, gold_before)
 
+    def test_destroyed_tower_cannot_be_overloaded(self) -> None:
+        self.tower.take_damage(self.tower.hp)
+
+        self.assert_rejected_without_changes(
+            lambda: self.game.overload_tower(self.tower.id)
+        )
+        self.assertEqual(self.tower.hp, 0)
+        self.assertFalse(self.tower.needs_repair)
+        self.assertEqual(self.game.debt, 0)
+
     def test_repeated_overload_charges_each_time_and_keeps_longer_duration(self) -> None:
         for seconds, remaining, debt in ((3.25, 3.25, 10), (2, 3.25, 20), (12, 12, 30)):
             with self.subTest(seconds=seconds):
