@@ -1334,7 +1334,9 @@ class GameState:
         Side effects:
             The current wave rewards base gold; mines produce gold at current
             efficiency, debt charges 12% interest, and each repair-marked
-            building costs 5 gold. Repair markers are cleared, `wave_index`
+            building costs 5 gold. If those costs exceed the available
+            settlement gold, gold is clamped to zero and the unpaid shortfall
+            becomes additional debt. Repair markers are cleared, `wave_index`
             advances, and the runner is cleared. Other nights return to DAY for
             unlimited planning; the final wave's settlement records VICTORY.
             Defeat is handled by `step()` and cannot be settled. Wave
@@ -1357,11 +1359,12 @@ class GameState:
         )
         interest = round(self.debt * 0.12)
         repair_cost = sum(5 for building in self.buildings if building.needs_repair)
+        settlement_gold = self.gold + base_reward + mine_income
+        settlement_cost = interest + repair_cost
+        unpaid_cost = max(0, settlement_cost - settlement_gold)
 
-        self.gold += base_reward
-        self.gold += mine_income
-        self.gold -= interest
-        self.gold -= repair_cost
+        self.gold = max(0, settlement_gold - settlement_cost)
+        self.debt += unpaid_cost
 
         for building in self.buildings:
             # After costs are settled, repair state resets for the next wave.
@@ -1381,7 +1384,8 @@ class GameState:
         return (
             f"Wave ended. Reward +{base_reward}, "
             f"Mine income +{mine_income}, "
-            f"interest -{interest}, repairs -{repair_cost}, gold {self.gold}."
+            f"interest -{interest}, repairs -{repair_cost}, "
+            f"unpaid +{unpaid_cost}, gold {self.gold}, debt {self.debt}."
         )
 
     def step(self, seconds: float) -> None:
