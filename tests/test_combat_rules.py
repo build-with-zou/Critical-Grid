@@ -45,6 +45,7 @@ class ArmorTest(unittest.TestCase):
         game.enemies = [armored]
 
         game.step(0.0)
+        game.step(1.0)
 
         self.assertAlmostEqual(armored.hp, armored.max_hp - 2.0)
 
@@ -58,6 +59,7 @@ class ArmorTest(unittest.TestCase):
         game.enemies = [armored]
 
         game.step(0.0)
+        game.step(1.0)
 
         self.assertAlmostEqual(armored.hp, armored.max_hp - 1.0)
         self.assertTrue(armored.is_slowed)
@@ -94,11 +96,13 @@ class CannonSplashTest(unittest.TestCase):
     def _enemy(self, path_progress: float, kind: str = "basic") -> Enemy:
         enemy = create_enemy(kind)
         enemy.path_progress = path_progress
+        enemy.speed = 0.0
         return enemy
 
     def _run_attack(self, *enemies: Enemy) -> None:
         self.game.enemies = list(enemies)
         self.game.step(0.0)
+        self.game.step(1.0)
 
     def test_splash_hits_other_enemies_around_primary_target(self) -> None:
         primary = self._enemy(34.0)
@@ -162,6 +166,7 @@ class CannonSplashTest(unittest.TestCase):
 
         game.enemies = [primary, neighbor]
         game.step(0.0)
+        game.step(1.0)
 
         self.assertAlmostEqual(primary.hp, primary.max_hp - 4.0)
         self.assertEqual(neighbor.hp, neighbor.max_hp)

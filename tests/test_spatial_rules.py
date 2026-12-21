@@ -334,21 +334,25 @@ class ContinuousCombatTest(unittest.TestCase):
         ):
             self.assertIs(self.game._select_target(self.tower), near)
 
-    def test_dead_targets_do_not_consume_another_towers_attack(self) -> None:
+    def test_overlapping_projectiles_keep_their_locked_targets(self) -> None:
         second = self.game.build("gun_tower", Position(30, 9))
         first_enemy = Enemy("First", max_hp=1, speed=0, damage_to_core=1,
-                            reward=4, path_progress=30)
+                            reward=4, id=1, path_progress=30)
         next_enemy = Enemy("Next", max_hp=1, speed=0, damage_to_core=1,
-                           reward=5, path_progress=30)
+                           reward=5, id=2, path_progress=30)
         self.game.enemies = [first_enemy, next_enemy]
         before = self.game.gold
         self.game._towers_attack(0)
-        self.assertEqual(self.game.enemies, [])
-        self.assertEqual(self.game.gold, before + 9)
+        self.assertEqual(len(self.game.enemies), 2)
+        self.game._advance_projectiles(1.0)
+        self.game._resolve_projectiles()
+        self.assertEqual(len(self.game.enemies), 1)
+        self.assertIs(self.game.enemies[0], next_enemy)
+        self.assertEqual(self.game.gold, before + 4)
         self.assertGreater(self.tower.cooldown_remaining, 0)
         self.assertGreater(second.cooldown_remaining, 0)
         self.game._towers_attack(0)
-        self.assertEqual(self.game.gold, before + 9)
+        self.assertEqual(self.game.gold, before + 4)
 
 
 if __name__ == "__main__":

@@ -86,6 +86,7 @@ class TowerTargetingTest(unittest.TestCase):
         self.game.set_tower_target(self.tower.id, follower.id)
 
         self.game.step(0.0)
+        self.game.step(1.0)
 
         self.assertLess(follower.hp, leader.hp)
         self.assertEqual(leader.hp, leader.max_hp)
@@ -97,6 +98,7 @@ class TowerTargetingTest(unittest.TestCase):
         self.tower.target_enemy_id = 999
 
         self.game.step(0.0)
+        self.game.step(1.0)
 
         self.assertIsNone(self.tower.target_enemy_id)
         self.assertLess(leader.hp, leader.max_hp)

@@ -303,6 +303,7 @@ class Tower(Building):
     range: float = 6.0  # World units; measured from the building center.
     damage: float = 1.0  # Base hit damage before efficiency and overload.
     cooldown_seconds: float = 1.0  # Base attack interval at 100% speed.
+    projectile_speed: float = 12.0  # World units per logical second.
     cooldown_remaining: float = 0.0  # Logical seconds until the next attack.
     overload_seconds_remaining: float = 0.0  # Logical seconds of overload left.
     target_enemy_id: int | None = None  # Manual target ID; None uses auto selection.
@@ -340,6 +341,16 @@ class Tower(Building):
         overload_bonus = 1.5 if self.is_overloaded else 1.0
         return max(0.1, self.efficiency * overload_bonus)
 
+    def current_projectile_speed(self) -> float:
+        """Compute the speed of a newly launched projectile.
+
+        Power condition and overload are captured when a projectile is fired.
+        A projectile already in flight keeps the speed and damage it received
+        at launch time.
+        """
+        overload_bonus = 1.5 if self.is_overloaded else 1.0
+        return self.projectile_speed * max(0.1, self.efficiency) * overload_bonus
+
     def reset_cooldown(self) -> None:
         """Set the next attack cooldown after firing."""
         self.cooldown_remaining = self.cooldown_seconds / self.attack_speed_multiplier()
@@ -373,6 +384,7 @@ class GunTower(Tower):
             range=2 * LEGACY_TILE_SIZE + (self.HIGH_GROUND_BONUS if high_ground else 0),
             damage=4.0,
             cooldown_seconds=1.0,
+            projectile_speed=12.0,
         )
 
 
@@ -398,6 +410,7 @@ class CannonTower(Tower):
             range=2 * LEGACY_TILE_SIZE + (self.HIGH_GROUND_BONUS if high_ground else 0),
             damage=8.0,
             cooldown_seconds=2.0,
+            projectile_speed=8.0,
         )
 
 
@@ -421,6 +434,7 @@ class SlowTower(Tower):
             range=2 * LEGACY_TILE_SIZE + (self.HIGH_GROUND_BONUS if high_ground else 0),
             damage=1.0,
             cooldown_seconds=1.5,
+            projectile_speed=10.0,
         )
 
 
