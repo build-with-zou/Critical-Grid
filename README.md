@@ -34,8 +34,9 @@ slice spawns due enemies and assigns their paths, recalculates power, lets
 connected towers attack, advances enemies, then resolves breach attacks and
 saboteur attacks on power plants and nodes. Wave settlement is separate:
 `end_wave()` applies
-mine income, debt interest, and repair costs, while `start_next_wave()` creates
-the next spawn runner.
+mine income, debt interest, and repair costs. Settlement clamps gold at zero and
+capitalizes any unpaid mandatory costs as debt. `start_next_wave()` creates the
+next spawn runner.
 
 Presentation layers should read through `GameState.snapshot()` rather than
 accessing mutable state lists and counters directly. The snapshot contains a
@@ -542,14 +543,24 @@ that construct these snapshots by hand must provide `EnemySnapshot.id`.
 - `core_overdraft(gold_amount=40)` accepts a positive integer, excluding
   booleans and floats. It adds the amount to gold and `round(amount * 1.35)`
   to debt. Amounts that overflow the debt calculation are rejected.
+- `repay_debt(amount)` is available during DAY. It accepts a positive integer
+  no greater than the current gold or debt, then subtracts the same amount from
+  both. A destroyed core, NIGHT, an ended game, and unaffordable repayments
+  raise `ValueError` without changing state.
 - `overload_tower(building_id, seconds=8.0)` requires a positive integer ID
   belonging to an existing tower and a finite positive `int` or `float`
   duration representable as a float. Booleans are rejected for both arguments.
-  Each successful call adds 10 debt and marks the tower for repair; repeated
-  calls keep the longer remaining overload duration.
-- Both commands return `None`. They raise `ValueError` for invalid arguments,
+  A destroyed tower is rejected. Each successful call adds 10 debt and marks
+  the tower for repair; repeated calls keep the longer remaining overload
+  duration.
+- All three commands return `None`. They raise `ValueError` for invalid arguments,
   a destroyed core, or an ended game, without changing gold, debt, repair
   markers, or overload timers. Frontends should catch and display this error.
+
+At wave settlement, base rewards and mine income are added before interest and
+overload service fees are paid. Gold is clamped to zero. If the mandatory costs
+exceed the available settlement gold, the unpaid shortfall is added to debt.
+Debt has no cap or automatic bankruptcy rule in the current prototype.
 
 Default arguments and valid calls keep their existing behavior. The GUI's
 selected-tower call `game.overload_tower(tower.id)` remains supported.

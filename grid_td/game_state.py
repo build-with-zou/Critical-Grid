@@ -1147,6 +1147,36 @@ class GameState:
         self.gold += gold_amount
         self.debt += debt_increase
 
+    def repay_debt(self, amount: int) -> None:
+        """Use gold to reduce outstanding debt during the planning phase.
+
+        Args:
+            amount: Positive integer amount to repay. Booleans and floats are
+                not accepted.
+
+        Raises:
+            ValueError: The game has ended, the core is destroyed, the game is
+                not in DAY, the amount is invalid, or the player lacks enough
+                gold or debt to cover the requested repayment. Rejected calls
+                leave all state unchanged.
+
+        Side effects:
+            Decreases `gold` and `debt` by the same amount.
+        """
+        if self.is_finished or self.core_hp <= 0:
+            raise ValueError("Cannot repay debt after the game has ended.")
+        if self.phase != GamePhase.DAY:
+            raise ValueError("Debt can only be repaid during DAY.")
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+            raise ValueError("Debt repayment amount must be a positive integer.")
+        if amount > self.gold:
+            raise ValueError(f"Not enough gold. Need {amount}, have {self.gold}.")
+        if amount > self.debt:
+            raise ValueError(f"Repayment exceeds debt. Debt is {self.debt}.")
+
+        self.gold -= amount
+        self.debt -= amount
+
     def overload_tower(self, building_id: int, seconds: float = 8.0) -> None:
         """Temporarily overload a tower and register repair/debt costs.
 
@@ -1183,6 +1213,8 @@ class GameState:
             raise ValueError("Overload duration must be a finite positive number.")
 
         tower = self.find_tower(building_id)
+        if tower.is_destroyed:
+            raise ValueError("Cannot overload a destroyed tower.")
         tower.overload(duration)
         tower.needs_repair = True
         self.debt += 10
@@ -1302,7 +1334,9 @@ class GameState:
         Side effects:
             The current wave rewards base gold; mines produce gold at current
             efficiency, debt charges 12% interest, and each repair-marked
-            building costs 5 gold. Repair markers are cleared, `wave_index`
+            building costs 5 gold. If those costs exceed the available
+            settlement gold, gold is clamped to zero and the unpaid shortfall
+            becomes additional debt. Repair markers are cleared, `wave_index`
             advances, and the runner is cleared. Other nights return to DAY for
             unlimited planning; the final wave's settlement records VICTORY.
             Defeat is handled by `step()` and cannot be settled. Wave
@@ -1325,11 +1359,12 @@ class GameState:
         )
         interest = round(self.debt * 0.12)
         repair_cost = sum(5 for building in self.buildings if building.needs_repair)
+        settlement_gold = self.gold + base_reward + mine_income
+        settlement_cost = interest + repair_cost
+        unpaid_cost = max(0, settlement_cost - settlement_gold)
 
-        self.gold += base_reward
-        self.gold += mine_income
-        self.gold -= interest
-        self.gold -= repair_cost
+        self.gold = max(0, settlement_gold - settlement_cost)
+        self.debt += unpaid_cost
 
         for building in self.buildings:
             # After costs are settled, repair state resets for the next wave.
@@ -1349,7 +1384,8 @@ class GameState:
         return (
             f"Wave ended. Reward +{base_reward}, "
             f"Mine income +{mine_income}, "
-            f"interest -{interest}, repairs -{repair_cost}, gold {self.gold}."
+            f"interest -{interest}, repairs -{repair_cost}, "
+            f"unpaid +{unpaid_cost}, gold {self.gold}, debt {self.debt}."
         )
 
     def step(self, seconds: float) -> None:

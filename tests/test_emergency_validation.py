@@ -42,6 +42,42 @@ class EmergencyValidationTest(unittest.TestCase):
                 self.assertEqual(self.game.gold, gold_before + amount)
                 self.assertEqual(self.game.debt, debt_before + debt_added)
 
+    def test_repay_debt_reduces_gold_and_debt(self) -> None:
+        self.game.core_overdraft()
+        gold_before = self.game.gold
+
+        self.assertIsNone(self.game.repay_debt(20))
+
+        self.assertEqual(self.game.gold, gold_before - 20)
+        self.assertEqual(self.game.debt, 34)
+
+    def test_repay_debt_can_clear_debt_exactly(self) -> None:
+        self.game.core_overdraft()
+        gold_before = self.game.gold
+
+        self.game.repay_debt(54)
+
+        self.assertEqual(self.game.debt, 0)
+        self.assertEqual(self.game.gold, gold_before - 54)
+
+    def test_repay_debt_rejects_invalid_or_unaffordable_requests(self) -> None:
+        self.game.core_overdraft()
+        cases = (0, -1, 54.0, True, False, "20", None, 55, 181)
+        for amount in cases:
+            with self.subTest(amount=amount):
+                self.assert_rejected_without_changes(
+                    lambda amount=amount: self.game.repay_debt(amount)
+                )
+
+    def test_repay_debt_requires_day_phase(self) -> None:
+        self.game.core_overdraft()
+        self.game.start_next_wave()
+
+        self.assert_rejected_without_changes(lambda: self.game.repay_debt(10))
+
+    def test_repay_debt_rejects_when_no_debt_exists(self) -> None:
+        self.assert_rejected_without_changes(lambda: self.game.repay_debt(1))
+
     def test_invalid_overdraft_amounts_do_not_change_state(self) -> None:
         # Check rejection even when debt and repair state already exist.
         self.game.overload_tower(self.tower.id)
@@ -62,6 +98,16 @@ class EmergencyValidationTest(unittest.TestCase):
         self.assertTrue(self.tower.needs_repair)
         self.assertEqual(self.game.debt, 10)
         self.assertEqual(self.game.gold, gold_before)
+
+    def test_destroyed_tower_cannot_be_overloaded(self) -> None:
+        self.tower.take_damage(self.tower.hp)
+
+        self.assert_rejected_without_changes(
+            lambda: self.game.overload_tower(self.tower.id)
+        )
+        self.assertEqual(self.tower.hp, 0)
+        self.assertFalse(self.tower.needs_repair)
+        self.assertEqual(self.game.debt, 0)
 
     def test_repeated_overload_charges_each_time_and_keeps_longer_duration(self) -> None:
         for seconds, remaining, debt in ((3.25, 3.25, 10), (2, 3.25, 20), (12, 12, 30)):

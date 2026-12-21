@@ -66,6 +66,19 @@ class WaveRewardTest(unittest.TestCase):
         self.assertEqual(game.phase, GamePhase.VICTORY)
         self.assertEqual(game.gold, gold_before + 40)
 
+    def test_settlement_clamps_gold_and_capitalizes_unpaid_cost(self) -> None:
+        game = GameState(create_demo_map(), gold=0, debt=10, core_hp=100)
+        game.waves = (Wave("Debt Wave", "", (), reward=0),)
+        game.start_next_wave()
+
+        self.assertTrue(game.waiting_for_next_wave)
+        message = game.end_wave()
+
+        self.assertEqual(game.gold, 0)
+        self.assertEqual(game.debt, 11)
+        self.assertIn("unpaid +1", message)
+        game.validate_state()
+
 
 if __name__ == "__main__":
     unittest.main()
