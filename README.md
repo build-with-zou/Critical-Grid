@@ -558,9 +558,10 @@ that construct these snapshots by hand must provide `EnemySnapshot.id`.
 - `overload_tower(building_id, seconds=8.0)` requires a positive integer ID
   belonging to an existing tower and a finite positive `int` or `float`
   duration representable as a float. Booleans are rejected for both arguments.
-  A destroyed tower is rejected. Each successful call adds 10 debt and marks
-  the tower for repair; repeated calls keep the longer remaining overload
-  duration.
+  A destroyed or disconnected tower is rejected. A tower that is already
+  overloaded is also rejected, so a successful call always starts one new
+  overload window, adds 10 debt, and marks the tower for repair. No separate
+  cooldown is applied after the window ends.
 - All three commands return `None`. They raise `ValueError` for invalid arguments,
   a destroyed core, or an ended game, without changing gold, debt, repair
   markers, or overload timers. Frontends should catch and display this error.
