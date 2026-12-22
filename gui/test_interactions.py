@@ -270,6 +270,83 @@ class BuildingInteractionTest(unittest.TestCase):
             gui.menu.draw("levels", (0, 0))
         self.assertIn("TEST FRONTIER", [call.args[0] for call in draw_text.call_args_list])
 
+    def test_campaign_marker_and_illustrated_controls_receive_clicks(self) -> None:
+        """Exercise the event loop including buttons whose visible faces are custom art."""
+        gui = self.gui
+        gui.view = "start"
+
+        def click(point: tuple[int, int]) -> None:
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                pygame.event.post(pygame.event.Event(kind, button=1, pos=point))
+            with patch("pygame.mouse.get_pos", return_value=point), patch("pygame.quit"):
+                gui.run(max_frames=3)
+
+        click(gui.menu.buttons["start"]["enter"].center)
+        self.assertEqual(gui.view, "levels")
+        click(gui.menu.buttons["levels"]["back"].center)
+        self.assertEqual(gui.view, "start")
+        click(gui.menu.buttons["start"]["enter"].center)
+        self.assertEqual(gui.menu.action_at("levels", gui.menu.buttons["levels"]["play"].center), "play")
+        self.assertIsNone(gui.menu.action_at("levels", (0, 0)))
+        click(gui.menu.base.center)
+        self.assertEqual(gui.view, "game")
+        sidebar = gui.sidebar
+        self.assertFalse(sidebar.sell_button.visible)
+        self.assertFalse(sidebar.target_button.visible)
+        slot = next(b for b, kind in sidebar.build_buttons.items() if kind == "gun_tower")
+        click(slot.get_abs_rect().center)
+        self.assertEqual(gui.selected_kind, "gun_tower")
+        self.assertTrue(sidebar.cancel_build_button.visible)
+        click((BOARD_LEFT + CELL * 30 + 2, BOARD_TOP + CELL * 6 + 2))
+        self.assertTrue(sidebar.sell_button.visible)
+        self.assertTrue(sidebar.target_button.visible)
+        self.assertFalse(sidebar.cancel_build_button.visible)
+        click(sidebar.target_button.get_abs_rect().center)
+        self.assertTrue(gui.targeting_mode)
+        click(sidebar.cancel_build_button.get_abs_rect().center)
+        self.assertFalse(gui.targeting_mode)
+        click(sidebar.intel_button.get_abs_rect().center)
+        self.assertTrue(gui.intel.timeline_button.visible)
+        self.assertFalse(sidebar.intel_button.visible)
+        click(sidebar.run_button.get_abs_rect().center)
+        self.assertTrue(gui.running)
+        click(sidebar.run_button.get_abs_rect().center)
+        self.assertFalse(gui.running)
+
+    def test_campaign_keyboard_navigation_does_not_start_the_wave(self) -> None:
+        """Return and Escape remain usable independently of pointer focus."""
+        self.gui.view = "start"
+        before = self.gui.game.snapshot()
+        for key, view in ((pygame.K_RETURN, "levels"), (pygame.K_ESCAPE, "start"),
+                          (pygame.K_RETURN, "levels"), (pygame.K_KP_ENTER, "game")):
+            pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key))
+            with patch("pygame.quit"):
+                self.gui.run(max_frames=1)
+            self.assertEqual(self.gui.view, view)
+        self.assertEqual(before, self.gui.game.snapshot())
+
+    def test_context_buttons_do_not_cover_mine_or_tower_inspection(self) -> None:
+        """Guard against the priority and cancellation rows masking a building name."""
+        sidebar = self.gui.sidebar
+        for kind, pos, targeting in (("mine", Position(6, 3), False),
+                                     ("gun_tower", Position(30, 6), True)):
+            with self.subTest(kind=kind):
+                self.gui.game.build(kind, pos)
+                snapshot = self.gui.game.snapshot()
+                building = snapshot.board[pos.y][pos.x].building
+                sidebar.update_actions(snapshot, building, targeting)
+                self.assertTrue(sidebar.priority_button.visible)
+                self.assertEqual(bool(sidebar.target_button.visible), targeting)
+                with patch.object(sidebar, "_text", wraps=sidebar._text) as draw:
+                    sidebar.draw(snapshot, None, pos, targeting=targeting)
+                for call in draw.call_args_list:
+                    label, x, y, _ = call.args
+                    text = pygame.Rect((x, y), sidebar.font.size(label))
+                    self.assertGreaterEqual(text.top, sidebar.priority_button.get_abs_rect().bottom)
+                    self.assertLessEqual(text.bottom, sidebar.step_button.get_abs_rect().top)
+                    if targeting:
+                        self.assertFalse(text.colliderect(sidebar.cancel_build_button.get_abs_rect()))
+
     def test_rejected_sale_displays_reason_without_dropping_selection(self) -> None:
         self.gui.game.build("power_node", Position(30, 9))
         self.click_cell(Position(30, 9))

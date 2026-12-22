@@ -1,161 +1,161 @@
-"""Start and level-selection screens for the playable GUI."""
+"""Illustrated title and campaign map for the playable demo."""
 
 from __future__ import annotations
 
+from math import sin
+from pathlib import Path
+
 import pygame
 
+from grid_td.game_state import GameSnapshot
 from grid_td.levels import LevelDefinition
-from gui.styles import BACKGROUND, MUTED, TEXT, WINDOW_SIZE
+from gui.landscape import terrain_art
+from gui.pixel_ui import AMBER, INK, PAPER, bezel, caption, cut_rect, icon, keycap, lettering
+from gui.styles import WINDOW_SIZE
 
 
-ACCENT = (94, 216, 172)
-GOLD = (225, 185, 105)
-CARD = (25, 36, 51)
-BORDER = (64, 87, 98)
+def _logo() -> pygame.Surface:
+    """Build a two-tone pixel wordmark with a shaded lower face and dark extrusion."""
+    canvas = pygame.Surface((950, 136), pygame.SRCALPHA)
+    for word, x, colors in (
+        ("CRITICAL", 30, ("#fffef1", "#ffe8ac", "#ffbc60", "#d96940", "#823840")),
+        ("GRID", 628, ("#e9ffff", "#9af4ff", "#46c6fa", "#3683d8", "#334783")),
+    ):
+        for y, color in ((30, INK), (14, INK), (24, colors[4]), (18, colors[3]),
+                         (12, colors[0]), (15, colors[1]), (15, colors[2])):
+            glyph = lettering(word, 13, color, 5)
+            if color == INK:
+                for dx, dy in ((-5, 0), (5, 0), (0, -5), (0, 5)):
+                    canvas.blit(glyph, (x + dx, y + dy))
+            elif color == colors[2]:
+                canvas.blit(glyph, (x, y + 47), (0, 47, glyph.get_width(), 44))
+            else:
+                canvas.blit(glyph, (x, y))
+    return canvas.subsurface(canvas.get_bounding_rect()).copy()
 
 
 class MenuView:
-    """Draw the pre-game screens and map their buttons to navigation actions."""
+    """Keep navigation on the scenery, with a single real destination."""
 
-    def __init__(self, screen: pygame.Surface, level: LevelDefinition) -> None:
-        """Use the same validated level definition that starts the game."""
+    def __init__(self, screen: pygame.Surface, level: LevelDefinition,
+                 snapshot: GameSnapshot) -> None:
+        """Use the initial game snapshot for the exact playable terrain preview."""
         self.screen = screen
         self.level = level
-        font_path = next(
-            (
-                path
-                for name in ("microsoftyahei", "simhei", "notosanscjk", "arialunicode")
-                if (path := pygame.font.match_font(name)) is not None
-            ),
-            None,
-        )
-        self.title_font = pygame.font.Font(font_path, 58)
-        self.heading_font = pygame.font.Font(font_path, 34)
-        self.body_font = pygame.font.Font(font_path, 22)
-        self.small_font = pygame.font.Font(font_path, 17)
-        self.button_font = pygame.font.Font(font_path, 23)
+        self.heading_font = pygame.font.SysFont("arial", 29, bold=True)
+        self.body_font = pygame.font.SysFont("arial", 20, bold=True)
+        art = Path(__file__).resolve().parent / "assets"
+        self.scenes = {
+            view: pygame.transform.scale(pygame.image.load(str(art / filename)).convert(), WINDOW_SIZE)
+            for view, filename in (("start", "frontier-dusk.png"), ("levels", "frontier-valley.png"))
+        }
+        self.logo = _logo()
+        core = pygame.image.load(str(art / "buildings" / "core-v2.png")).convert_alpha()
+        self.preview = pygame.transform.scale(terrain_art(snapshot), (216, 126))
+        dx, dy = self.preview.get_width() / snapshot.width, self.preview.get_height() / snapshot.height
+        for row in snapshot.board:
+            for cell in row:
+                building = cell.building
+                if building and building.kind == "core" and cell.position == building.position:
+                    center = (round((cell.position.x + building.width / 2) * dx),
+                              round((cell.position.y + building.height / 2) * dy))
+                    marker = pygame.transform.scale(core, (20, 20))
+                    self.preview.blit(marker, marker.get_rect(center=center))
+        for entry in snapshot.entrances:
+            center = (round((entry.x + .5) * dx), round((entry.y + .5) * dy))
+            pygame.draw.circle(self.preview, INK, center, 5)
+            pygame.draw.circle(self.preview, "#ff7460", center, 3)
         self.buttons = {
-            "start": {"enter": pygame.Rect(100, 442, 290, 62)},
+            "start": {"enter": pygame.Rect(414, 292, 252, 76)},
             "levels": {
-                "play": pygame.Rect(700, 420, 245, 58),
-                "back": pygame.Rect(92, 555, 140, 44),
+                "play": pygame.Rect(760, 706, 202, 68),
+                "back": pygame.Rect(26, 28, 138, 52),
             },
         }
+        self.base = pygame.Rect(480, 200, 164, 198)
 
     def action_at(self, view: str, position: tuple[int, int]) -> str | None:
-        """Return the action for a clicked menu button, if any."""
+        """Let either the base on the map or the launch button start the mission."""
+        if view == "levels" and self.base.collidepoint(position):
+            return "play"
         return next(
             (action for action, rect in self.buttons[view].items() if rect.collidepoint(position)),
             None,
         )
 
     def draw(self, view: str, mouse_pos: tuple[int, int]) -> None:
-        """Render a menu screen with the same console palette as the game."""
-        self.screen.fill(BACKGROUND)
-        self._draw_grid()
-        self._text("CRITICAL GRID  /  FRONTIER CONTROL", (94, 53), self.small_font, ACCENT)
-        pygame.draw.line(self.screen, BORDER, (92, 91), (988, 91), 1)
+        """Draw the foreground at native resolution after scaling the backdrop."""
+        self.screen.blit(self.scenes[view], (0, 0))
+        hovered = self.action_at(view, mouse_pos)
         if view == "start":
-            self._draw_start(mouse_pos)
+            self._draw_start(hovered)
         else:
-            self._draw_levels(mouse_pos)
-        pygame.draw.line(self.screen, BORDER, (92, 620), (988, 620), 1)
-        self._text("POWER  •  DEFENSE  •  SURVIVAL", (94, 629), self.small_font, MUTED)
+            self._draw_levels(hovered)
 
-    def _draw_grid(self) -> None:
-        """Add a quiet technical grid behind the menu content."""
-        for x in range(0, WINDOW_SIZE[0], 54):
-            pygame.draw.line(self.screen, (24, 35, 46), (x, 0), (x, WINDOW_SIZE[1]))
-        for y in range(0, WINDOW_SIZE[1], 54):
-            pygame.draw.line(self.screen, (24, 35, 46), (0, y), (WINDOW_SIZE[0], y))
+    def _draw_start(self, hovered: str | None) -> None:
+        """Light a few stars in the open sky above the valley."""
+        time = pygame.time.get_ticks() / 1000
+        for i in range(44):
+            x, y = (173 * i + 37) % 1078, (97 * i + 37) % 366
+            t = sin(time * 1.6 + i * 7)
+            self.screen.fill("#87c8ff" if t > .5 else "#434d83", (x, y, 2, 2))
+            if t > .98:
+                self.screen.fill("#e9ffff", (x - 2, y, 6, 2))
+                self.screen.fill("#e9ffff", (x, y - 2, 2, 6))
+        self.screen.blit(self.logo, self.logo.get_rect(center=(540, 166)))
+        self._button(self.buttons["start"]["enter"], "PLAY", hovered == "enter")
 
-    def _draw_start(self, mouse_pos: tuple[int, int]) -> None:
-        """Show the title, entry action, and a schematic of the defense map."""
-        self._text("CRITICAL", (93, 175), self.title_font, TEXT)
-        self._text("GRID", (93, 244), self.title_font, ACCENT)
-        self._text("Build the grid. Defend the core.", (100, 348), self.body_font, TEXT)
-        self._text("Plan resources and defenses. Survive each wave.", (100, 386), self.small_font, MUTED)
-        self._button(self.buttons["start"]["enter"], "ENTER   →", mouse_pos)
+    def _draw_levels(self, hovered: str | None) -> None:
+        """Anchor a numbered locator above the illustrated core, clear of its glow."""
+        self._button(self.buttons["levels"]["back"], "BACK", hovered == "back", secondary=True)
+        heading = pygame.Rect(358, 26, 364, 60)
+        bezel(self.screen, heading)
+        caption(self.screen, "SELECT LEVEL", heading.center, 4, PAPER, 1)
 
-        # A small map schematic ties the title screen to the grid gameplay.
-        panel = pygame.Rect(545, 156, 443, 390)
-        pygame.draw.rect(self.screen, CARD, panel, border_radius=12)
-        pygame.draw.rect(self.screen, BORDER, panel, width=1, border_radius=12)
-        self._text("DEFENSE PREVIEW  /  GRID STATUS", (571, 180), self.small_font, MUTED)
-        cell = 42
-        origin = (592, 254)
-        for row in range(5):
-            for col in range(8):
-                rect = pygame.Rect(origin[0] + col * cell, origin[1] + row * cell, 34, 34)
-                pygame.draw.rect(self.screen, (43, 61, 70), rect, border_radius=3)
-        route = [(0, 3), (1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (5, 2), (5, 1), (6, 1)]
-        for col, row in route:
-            pygame.draw.rect(
-                self.screen,
-                (116, 96, 75),
-                pygame.Rect(origin[0] + col * cell, origin[1] + row * cell, 34, 34),
-                border_radius=3,
-            )
-        for col, row in ((2, 2), (4, 2), (6, 3)):
-            center = (origin[0] + col * cell + 17, origin[1] + row * cell + 17)
-            pygame.draw.circle(self.screen, ACCENT, center, 11, width=2)
-            pygame.draw.circle(self.screen, ACCENT, center, 3)
-        core = (origin[0] + 6 * cell + 17, origin[1] + cell + 17)
-        pygame.draw.rect(self.screen, GOLD, pygame.Rect(core[0] - 10, core[1] - 10, 20, 20), width=3)
-        self._text("OBJECTIVE: PROTECT THE CORE", (572, 494), self.small_font, GOLD)
+        offset = round(sin(pygame.time.get_ticks() / 340) * 4)
+        pin = pygame.Rect(516, 199 + offset, 88, 58)
+        for dy, color in ((4, INK), (0, AMBER)):
+            pygame.draw.polygon(self.screen, color, (
+                (542, pin.bottom - 6 + dy), (578, pin.bottom - 6 + dy),
+                (560, pin.bottom + 13 + dy),
+            ))
+        cut_rect(self.screen, pin.inflate(6, 6), INK, 7)
+        cut_rect(self.screen, pin, PAPER if hovered == "play" else AMBER, 6)
+        cut_rect(self.screen, pin.inflate(-8, -8), "#222a50")
+        caption(self.screen, "01", pin.center, 4, PAPER, 1)
 
-    def _draw_levels(self, mouse_pos: tuple[int, int]) -> None:
-        """Present the bundled level with its actual map and starting resources."""
-        self._text("SELECT LEVEL", (92, 125), self.heading_font, TEXT)
-        self._text("Choose a frontier base and begin deployment.", (94, 175), self.small_font, MUTED)
+        bezel(self.screen, pygame.Rect(74, 652, 932, 174))
+        bezel(self.screen, pygame.Rect(96, 668, 232, 142))
+        self.screen.blit(self.preview, (104, 676))
+        self._text(self.level.name.upper(), (357, 678), self.heading_font, PAPER)
+        self.screen.fill("#47577a", (358, 720, 360, 2))
+        for i, (symbol, label) in enumerate((
+            ("flag", f"{len(self.level.waves)} waves"),
+            ("coin", f"{self.level.starting_gold} gold"),
+            ("heart", f"{self.level.starting_core_hp} HP"),
+        )):
+            x = 357 + i * 126
+            self.screen.blit(icon(symbol), (x, 733))
+            self._text(label, (x + 30, 733), self.body_font, PAPER)
+        self.screen.blit(icon("power"), (357, 770))
+        count = len(self.level.grid_map.spawn_entrances)
+        entrances = "entrance" if count == 1 else "entrances"
+        self._text(f"Defend the core from {count} {entrances}", (387, 770), self.body_font, "#b7cee4")
+        self._button(self.buttons["levels"]["play"], "START", hovered == "play")
 
-        card = pygame.Rect(92, 224, 896, 294)
-        pygame.draw.rect(self.screen, CARD, card, border_radius=12)
-        pygame.draw.rect(self.screen, BORDER, card, width=1, border_radius=12)
-        pygame.draw.rect(self.screen, ACCENT, pygame.Rect(92, 224, 5, 294), border_radius=2)
-        self._text("01", (123, 255), self.title_font, ACCENT)
-        self._text(self.level.name.upper(), (237, 264), self.heading_font, TEXT)
-        self._text("UNLOCKED  /  DYNAMIC ENEMY PATHS", (240, 316), self.small_font, GOLD)
-        pygame.draw.line(self.screen, BORDER, (237, 356), (944, 356), 1)
-        grid = self.level.grid_map
-        self._text(
-            f"{grid.width} × {grid.height} cells    {len(grid.spawn_entrances)} entrances"
-            f"    {len(self.level.waves)} waves", (240, 382), self.body_font, MUTED,
-        )
-        self._text(
-            f"Starting gold {self.level.starting_gold}    Core HP {self.level.starting_core_hp}",
-            (240, 426), self.small_font, MUTED,
-        )
-        self._button(self.buttons["levels"]["play"], "START LEVEL   →", mouse_pos)
-        self._button(self.buttons["levels"]["back"], "←  BACK", mouse_pos, secondary=True)
-
-    def _button(
-        self,
-        rect: pygame.Rect,
-        label: str,
-        mouse_pos: tuple[int, int],
-        *,
-        secondary: bool = False,
-    ) -> None:
-        """Draw an accessible text button with a hover state."""
-        hovered = rect.collidepoint(mouse_pos)
+    def _button(self, rect: pygame.Rect, label: str, hot: bool, *, secondary: bool = False) -> None:
+        """Pair the forward action with a chunky play triangle."""
+        x, y = keycap(self.screen, rect, hot, primary=not secondary)
         if secondary:
-            fill = (38, 53, 65) if hovered else CARD
-            color = TEXT
-        else:
-            fill = (125, 231, 188) if hovered else ACCENT
-            color = BACKGROUND
-        pygame.draw.rect(self.screen, fill, rect, border_radius=6)
-        if secondary:
-            pygame.draw.rect(self.screen, BORDER, rect, width=1, border_radius=6)
-        text = self.button_font.render(label, True, color)
-        self.screen.blit(text, text.get_rect(center=rect.center))
+            caption(self.screen, label, (x, y), 3)
+            return
+        size = 5 if label == "PLAY" else 4
+        face = lettering(label, size, INK, 1)
+        left = x - (face.get_width() + 40) // 2
+        for i in range(6):
+            self.screen.fill(INK, (left + i * 4, y - 15 + i * 2, 4, 30 - i * 4))
+        self.screen.blit(face, face.get_rect(midleft=(left + 40, y)))
 
-    def _text(
-        self,
-        label: str,
-        position: tuple[int, int],
-        font: pygame.font.Font,
-        color: tuple[int, int, int],
-    ) -> None:
+    def _text(self, label: str, position: tuple[int, int], font: pygame.font.Font,
+              color: str) -> None:
         self.screen.blit(font.render(label, True, color), position)
