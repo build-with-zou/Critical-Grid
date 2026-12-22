@@ -58,6 +58,7 @@ class Enemy:
     targets_power_buildings: bool = False  # Whether to seek grid facilities.
     stalled: bool = False  # True when no path or breach plan is available.
     distance_traveled: float = 0.0  # Actual movement across all route changes.
+    post_breach_seconds: float = 0.0  # Planner estimate beyond the first blocker.
 
     def __post_init__(self) -> None:
         """Validate flat armor and ensure enemies start at full health by default."""

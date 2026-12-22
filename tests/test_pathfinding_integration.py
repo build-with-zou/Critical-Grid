@@ -129,6 +129,17 @@ class ReplanAndBreachTest(unittest.TestCase):
         self.assertIsNone(enemy.breach_target_id)
         self.assertFalse(enemy.stalled)
 
+    def test_arrival_estimate_includes_live_wall_hp_and_route_beyond_it(self) -> None:
+        game, enemy, buildings = make_game_with_wall()
+        wall = next(b for b in buildings if b.id == enemy.breach_target_id)
+        before = game._estimated_core_arrival(enemy)
+        self.assertGreater(enemy.post_breach_seconds, 0)
+        self.assertGreater(before, wall.hp / enemy.breach_damage)
+        wall.take_damage(2)
+        self.assertAlmostEqual(
+            game._estimated_core_arrival(enemy), before - 2 / enemy.breach_damage
+        )
+
     def test_breach_attack_damages_the_target_building(self) -> None:
         game, enemy, buildings = make_game_with_wall()
         target_id = enemy.breach_target_id

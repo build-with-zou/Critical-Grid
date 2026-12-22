@@ -1670,6 +1670,7 @@ class GameState:
 
         enemy.path_progress = 0.0
         enemy.target_building_id = target_id
+        enemy.post_breach_seconds = 0.0
         if plan is None:
             enemy.route = RoutePath((current,))
             enemy.breach_target_id = None
@@ -1678,6 +1679,15 @@ class GameState:
 
         enemy.route = plan.route.from_current_position(current)
         enemy.breach_target_id = plan.breach_target_id
+        blocker = self._find_breach_target(enemy)
+        if blocker is not None:
+            # The plan includes the entire trip, but the route stops at the
+            # first wall. Recompute that wall's cost from live HP at targeting.
+            enemy.post_breach_seconds = max(
+                0.0,
+                plan.time_seconds - plan.route.length / enemy.speed
+                - blocker.hp / enemy.breach_damage,
+            )
         enemy.stalled = False
         return True
 
@@ -1722,6 +1732,7 @@ class GameState:
 
             enemy.target_building_id = best.id
             enemy.breach_target_id = None
+            enemy.post_breach_seconds = 0.0
             enemy.route = RoutePath((position,))
             enemy.path_progress = 0.0
             enemy.stalled = False
@@ -1902,13 +1913,36 @@ class GameState:
                         projectile_id=projectile.id,
                     ))
 
+    def _estimated_core_arrival(self, enemy: Enemy) -> float:
+        """Estimate seconds until core arrival along the current plan."""
+        if enemy.stalled or enemy.speed <= 0:
+            return float("inf")
+        if enemy.targets_power_buildings and enemy.target_building_id is not None:
+            return float("inf")
+
+        path = self._active_enemy_path(enemy)
+        remaining = max(0.0, path.length - enemy.path_progress)
+        breach_time = 0.0
+        if enemy.breach_target_id is not None:
+            blocker = self._find_breach_target(enemy)
+            if blocker is None or enemy.breach_damage <= 0:
+                return float("inf")
+            if self._in_breach_range(enemy, blocker):
+                remaining = 0.0
+            breach_time = blocker.hp / enemy.breach_damage + enemy.post_breach_seconds
+
+        # Only the distance covered before slow expires uses reduced speed.
+        slowed_time = min(enemy.slow_seconds_remaining, remaining / enemy.current_speed())
+        remaining -= slowed_time * enemy.current_speed()
+        return slowed_time + max(0.0, remaining) / enemy.speed + breach_time
+
     def _select_target(self, tower: Tower) -> Enemy | None:
         """Select a target, preferring a valid manual target when set.
 
         A manual target from ``set_tower_target()`` wins while it stays alive
         and inside the tower's range. When it becomes invalid the tower clears
-        it and falls back to the furthest-progressing living enemy within range.
-        Ties in route progress prefer the enemy nearest to the tower center.
+        it and prefers the earliest expected core arrival within range.
+        Ties favor the nearest enemy, then the lowest runtime ID.
 
         Range starts at the building's geometric center and ends at the
         enemy's continuous centerline position. world_distance() is the single
@@ -1933,27 +1967,18 @@ class GameState:
             # Drop a stale manual target so the tower can resume auto targeting.
             tower.target_enemy_id = None
 
-        targets = [
-            enemy for enemy in self.enemies
-            if enemy.is_alive and world_distance(
-                tower.center, self._enemy_world_position(enemy)
-            ) <= tower.range
-        ]
-        if not targets:
-            return None
-
-        best_progress = max(enemy.path_progress for enemy in targets)
-        best_progress_targets = [
-            enemy for enemy in targets if enemy.path_progress == best_progress
-        ]
-        if len(best_progress_targets) == 1:
-            return best_progress_targets[0]
-        return min(
-            best_progress_targets,
-            key=lambda enemy: world_distance(
-                tower.center, self._enemy_world_position(enemy)
-            ),
-        )
+        best = None
+        best_key = None
+        for enemy in self.enemies:
+            if not enemy.is_alive:
+                continue
+            distance = world_distance(tower.center, self._enemy_world_position(enemy))
+            if distance > tower.range:
+                continue
+            key = (self._estimated_core_arrival(enemy), distance, enemy.id)
+            if best_key is None or key < best_key:
+                best, best_key = enemy, key
+        return best
 
     def _find_breach_target(self, enemy: Enemy) -> Building | None:
         """Resolve an enemy's planned breach target if it is still alive."""

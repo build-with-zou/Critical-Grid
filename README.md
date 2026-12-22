@@ -499,8 +499,13 @@ Two command families extend the GUI-facing surface beyond build and repair.
 - `set_tower_target(tower_id, enemy_id) -> None` forces one tower to prefer a
   specific living enemy. The manual target wins only while it stays alive and
   inside the tower's range; otherwise the tower clears it and falls back to the
-  furthest-progressing enemy, using nearest distance to break equal-progress
-  ties. `clear_tower_target(tower_id)` removes the manual target explicitly. Both validate positive-integer IDs (booleans
+  enemy expected to reach the core first. The estimate uses remaining route
+  length, speed, slow expiry, and the time to break through blockers. The
+  first blocker uses live HP, and the rest uses the latest path estimate.
+  Stalled enemies and saboteurs pursuing power facilities rank after enemies
+  with a known arrival time. Ties favor the nearest enemy to the tower, then
+  the lowest enemy ID.
+  `clear_tower_target(tower_id)` removes the manual target explicitly. Both validate positive-integer IDs (booleans
   rejected) and raise `ValueError` for missing towers, dead/missing enemies, a
   destroyed core, or an ended game, without changing state.
 
