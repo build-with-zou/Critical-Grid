@@ -989,7 +989,8 @@ class GameState:
     def repair_building(self, building_id: int) -> int:
         """Pay gold to instantly restore any existing building to full HP.
 
-        Each missing HP costs one gold. DAY and NIGHT both allow repairs,
+        Each missing HP costs five gold for the core and one for other
+        buildings. DAY and NIGHT both allow repairs,
         including recovery of zero-HP non-core buildings left on the map.
         Returns the gold spent and refreshes power immediately on success.
         Overload timers, debt, and settlement service markers are unchanged.

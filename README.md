@@ -430,7 +430,8 @@ if building is not None:
 ```
 
 - `repair_building(building_id) -> int` repairs the entire building instantly
-  and returns the gold spent. Each missing HP costs **1 gold**; partial repairs
+  and returns the gold spent. Each missing HP costs **5 gold for the core**
+  and **1 gold for other buildings**. Partial repairs
   and repair timers are not implemented. DAY and NIGHT both allow repairs.
 - The ID must be a positive integer, excluding booleans. Missing/demolished
   buildings, full-health buildings, insufficient gold, a destroyed core, and

@@ -31,7 +31,7 @@ class BuildingHealthTest(unittest.TestCase):
 
                 building.take_damage(2)
                 self.assertEqual(building.hp, building.max_hp - 2)
-                self.assertEqual(building.repair_cost, 2)
+                self.assertEqual(building.repair_cost, 10 if kind == "core" else 2)
                 self.assertEqual(other.hp, other.max_hp)
 
                 self.assertEqual(building.repair(), 2)
@@ -117,13 +117,14 @@ class BuildingRepairTest(unittest.TestCase):
                 before = game.snapshot()
                 before_cell = game.cell_snapshot(building.position)
                 self.assertEqual(before_cell.building.hp, building.max_hp - 3)
-                self.assertEqual(before_cell.building.repair_cost, 3)
+                cost = 15 if kind == "core" else 3
+                self.assertEqual(before_cell.building.repair_cost, cost)
 
-                self.assertEqual(game.repair_building(building.id), 3)
+                self.assertEqual(game.repair_building(building.id), cost)
 
                 after = game.snapshot()
                 repaired = game.cell_snapshot(building.position).building
-                self.assertEqual(after.status.gold, before.status.gold - 3)
+                self.assertEqual(after.status.gold, before.status.gold - cost)
                 self.assertEqual(after.status.debt, before.status.debt)
                 self.assertEqual(after.status.phase, before.status.phase)
                 self.assertEqual(after.status.elapsed_seconds, before.status.elapsed_seconds)
@@ -227,9 +228,9 @@ class BuildingRepairTest(unittest.TestCase):
         self.assertEqual(game.cell_snapshot(core.position).building.hp, game.core_hp)
 
         gold_before = game.gold
-        self.assertEqual(game.repair_building(core.id), 5)
+        self.assertEqual(game.repair_building(core.id), 25)
         snapshot = game.snapshot()
-        self.assertEqual(game.gold, gold_before - 5)
+        self.assertEqual(game.gold, gold_before - 25)
         self.assertEqual(snapshot.status.core_hp, 30)
         self.assertEqual(game.cell_snapshot(core.position).building.hp, 30)
         self.assertEqual(core.hp, 30)
@@ -238,6 +239,16 @@ class BuildingRepairTest(unittest.TestCase):
         self.assertEqual(core.hp, 12)
         core.take_damage(2)
         self.assertEqual(game.snapshot().status.core_hp, 10)
+
+    def test_core_repair_requires_the_full_quoted_price(self) -> None:
+        core = self.game.building_at(self.game.grid_map.core_position)
+        core.take_damage(2)
+        self.game.gold = 9
+        self.assert_rejected_without_changes(lambda: self.game.repair_building(core.id))
+        self.game.gold = 10
+        self.assertEqual(self.game.repair_building(core.id), 10)
+        self.assertEqual(self.game.gold, 0)
+        self.assertEqual(self.game.core_hp, core.max_hp)
 
     def test_custom_starting_core_health_preserves_constructor_compatibility(self) -> None:
         for health in (0, 1, 30, 100):
