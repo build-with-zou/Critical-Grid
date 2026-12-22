@@ -11,7 +11,8 @@ from collections.abc import Callable
 from grid_td.enemies import Enemy, create_enemy
 from grid_td.game_state import GameState
 from grid_td.map import create_demo_map
-from grid_td.position import Position
+from grid_td.path import RoutePath
+from grid_td.position import Position, WorldPosition
 
 
 class TowerTargetingTest(unittest.TestCase):
@@ -78,6 +79,57 @@ class TowerTargetingTest(unittest.TestCase):
         self.assert_rejected_without_changes(
             lambda: self.game.set_tower_target(self.tower.id, enemy.id)
         )
+
+    def test_short_remaining_route_beats_greater_progress(self) -> None:
+        long_route = self._spawn(1, 33.0)
+        self.game.enemies = [long_route]
+        self.assertIs(self.game._select_target(self.tower), long_route)
+        short_route = self._spawn(2, 0.0)
+        short_route.route = RoutePath((WorldPosition(29.5, 1.5), WorldPosition(29.5, 3.5)))
+        self.game.enemies = [long_route, short_route]
+        self.assertIs(self.game._select_target(self.tower), short_route)
+
+    def test_speed_and_temporary_slow_change_arrival_order(self) -> None:
+        leader = self._spawn(1, 34.0)
+        follower = self._spawn(2, 33.0)
+        follower.speed = 4.5
+        self.game.enemies = [leader, follower]
+        follower.apply_slow(0.1)
+        self.assertIs(self.game._select_target(self.tower), follower)
+        follower.apply_slow(2)
+        self.assertIs(self.game._select_target(self.tower), leader)
+
+    def test_equal_arrival_and_distance_prefer_lower_id(self) -> None:
+        first = self._spawn(8, 34.0)
+        second = self._spawn(2, 34.0)
+        self.game.enemies = [first, second]
+        self.assertIs(self.game._select_target(self.tower), second)
+
+    def test_facility_target_is_a_fallback_until_manually_selected(self) -> None:
+        saboteur = create_enemy("saboteur")
+        saboteur.id = 2
+        saboteur.route = RoutePath((self.tower.center,))
+        saboteur.target_building_id = self.game.build("power_node", Position(30, 9)).id
+        self.game.enemies = [saboteur]
+        self.assertIs(self.game._select_target(self.tower), saboteur)
+        runner = self._spawn(1, 34.0)
+        self.game.enemies.append(runner)
+        self.assertIs(self.game._select_target(self.tower), runner)
+        self.game.set_tower_target(self.tower.id, saboteur.id)
+        self.assertIs(self.game._select_target(self.tower), saboteur)
+
+    def test_remote_build_preserves_the_most_imminent_target(self) -> None:
+        game = GameState(create_demo_map(), gold=500)
+        for x in (30, 24, 18, 12, 6):
+            game.build("power_node", Position(x, 9))
+        tower = game.build("slow_tower", Position(3, 9))
+        game.start_next_wave()
+        game.step(2.6)
+        self.assertGreaterEqual(len(game.enemies), 2)
+        target = game._select_target(tower)
+        self.assertIsNotNone(target)
+        game.build("power_node", Position(30, 6))
+        self.assertIs(game._select_target(tower), target)
 
     def test_manual_target_overrides_automatic_selection(self) -> None:
         leader = self._spawn(1, 35.0)  # Automatic selection prefers this one.

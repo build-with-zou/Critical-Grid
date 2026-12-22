@@ -57,6 +57,8 @@ class Enemy:
     target_building_id: int | None = None  # Current active building attack target.
     targets_power_buildings: bool = False  # Whether to seek grid facilities.
     stalled: bool = False  # True when no path or breach plan is available.
+    distance_traveled: float = 0.0  # Actual movement across all route changes.
+    post_breach_seconds: float = 0.0  # Planner estimate beyond the first blocker.
 
     def __post_init__(self) -> None:
         """Validate flat armor and ensure enemies start at full health by default."""
@@ -155,11 +157,14 @@ class Enemy:
     def advance(self, seconds: float) -> None:
         """Advance along the route at current speed and tick down slow time.
 
-        This method does not remove the enemy or clamp progress to route end.
-        The state layer calls `has_reached_core()` afterward to decide whether
-        escape should be settled.
+        Stop at the end of an assigned route. The state layer decides whether
+        reaching it means escape or an attack on a building.
         """
-        self.path_progress += self.current_speed() * seconds
+        distance = self.current_speed() * seconds
+        if self.route is not None:
+            distance = min(distance, max(0.0, self.route.length - self.path_progress))
+        self.path_progress += distance
+        self.distance_traveled += distance
         self.slow_seconds_remaining = _snap_time(
             max(0.0, self.slow_seconds_remaining - seconds)
         )

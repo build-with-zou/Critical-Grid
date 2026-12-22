@@ -336,7 +336,9 @@ contract:
   building.
 - `EnemySnapshot` provides required `world_position`. Use it for continuous
   drawing; `position` is the containing small cell. `speed` is in world units
-  per second, and `path_progress` is world distance, **not a route-list index**.
+  per second. Replanning starts a new route at the exact current position
+  and resets `path_progress` to zero. It measures distance along that route.
+  `distance_traveled` tracks total movement across all routes (default 0).
   Do not use `route[int(path_progress)]` or reconstruct positions from waypoint
   indices. `EnemySnapshot.armor`, `attack_range`, and `attack_damage` expose
   combat details for inspection. `EnemySnapshot.path` contains the current
@@ -430,7 +432,8 @@ if building is not None:
 ```
 
 - `repair_building(building_id) -> int` repairs the entire building instantly
-  and returns the gold spent. Each missing HP costs **1 gold**; partial repairs
+  and returns the gold spent. Each missing HP costs **5 gold for the core**
+  and **1 gold for other buildings**. Partial repairs
   and repair timers are not implemented. DAY and NIGHT both allow repairs.
 - The ID must be a positive integer, excluding booleans. Missing/demolished
   buildings, full-health buildings, insufficient gold, a destroyed core, and
@@ -496,8 +499,13 @@ Two command families extend the GUI-facing surface beyond build and repair.
 - `set_tower_target(tower_id, enemy_id) -> None` forces one tower to prefer a
   specific living enemy. The manual target wins only while it stays alive and
   inside the tower's range; otherwise the tower clears it and falls back to the
-  furthest-progressing enemy, using nearest distance to break equal-progress
-  ties. `clear_tower_target(tower_id)` removes the manual target explicitly. Both validate positive-integer IDs (booleans
+  enemy expected to reach the core first. The estimate uses remaining route
+  length, speed, slow expiry, and the time to break through blockers. The
+  first blocker uses live HP, and the rest uses the latest path estimate.
+  Stalled enemies and saboteurs pursuing power facilities rank after enemies
+  with a known arrival time. Ties favor the nearest enemy to the tower, then
+  the lowest enemy ID.
+  `clear_tower_target(tower_id)` removes the manual target explicitly. Both validate positive-integer IDs (booleans
   rejected) and raise `ValueError` for missing towers, dead/missing enemies, a
   destroyed core, or an ended game, without changing state.
 

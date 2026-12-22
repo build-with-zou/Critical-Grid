@@ -41,6 +41,21 @@ class RoutePath:
         """Return the total physical travel distance in small-cell units."""
         return self.cumulative_lengths[-1]
 
+    def from_current_position(self, current: WorldPosition) -> "RoutePath":
+        """Connect a cell-center plan to the mover's exact point in its first cell."""
+        start = self.points[0]
+        if current == start:
+            return self
+        # Continue along the first segment without backtracking to its center.
+        if len(self.points) > 1:
+            next_point = self.points[1]
+            if current.x == next_point.x or current.y == next_point.y:
+                return RoutePath((current, *self.points[1:]))
+        if current.x != start.x and current.y != start.y:
+            corner = WorldPosition(start.x, current.y)
+            return RoutePath((current, corner, *self.points))
+        return RoutePath((current, *self.points))
+
     def position_at(self, distance: float) -> WorldPosition:
         """Clamp route progress and interpolate within its current segment.
 

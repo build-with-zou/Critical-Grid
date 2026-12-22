@@ -115,7 +115,7 @@ class Building:
 
     @property
     def repair_cost(self) -> int:
-        """Quote a full repair at one gold per missing hit point."""
+        """Quote a full repair at this building's rate per missing hit point."""
         return max(0, self.max_hp - self.hp) * self.REPAIR_GOLD_PER_HP
 
     def repair(self) -> int:
@@ -187,6 +187,7 @@ class Core(Building):
     """Failure target on the map, base power source, and grid root."""
 
     SYMBOL: ClassVar[str] = "C"  # Map character used by TextRenderer.
+    REPAIR_GOLD_PER_HP: ClassVar[int] = 5
     FOOTPRINT: ClassVar[Footprint] = Footprint(3, 3)
     TRANSMITS_POWER: ClassVar[bool] = True
 
