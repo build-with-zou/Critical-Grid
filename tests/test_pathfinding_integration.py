@@ -66,6 +66,40 @@ class SpawnPathTest(unittest.TestCase):
 
 
 class ReplanAndBreachTest(unittest.TestCase):
+    def test_remote_build_and_sale_preserve_position_and_total_distance(self) -> None:
+        game = GameState(create_demo_map())
+        game.start_next_wave()
+        game.step(3.15)
+        before = [(game._enemy_world_position(e), e.path_progress) for e in game.enemies]
+        node = game.build("power_node", Position(30, 6))
+        for enemy, (position, distance) in zip(game.enemies, before):
+            self.assertEqual(enemy.route.points[0], position)
+            self.assertEqual(enemy.path_progress, 0)
+            self.assertAlmostEqual(enemy.distance_traveled, distance)
+
+        game.sell_building(node.id)
+        game.step(0.05)
+        for enemy, (position, distance) in zip(game.enemies, before):
+            moved = enemy.speed * 0.05
+            current = game._enemy_world_position(enemy)
+            self.assertAlmostEqual(current.x, position.x + moved)
+            self.assertEqual(current.y, position.y)
+            snapshot = game.cell_snapshot(current.cell).enemies[0]
+            self.assertAlmostEqual(snapshot.distance_traveled, distance + moved)
+            self.assertAlmostEqual(snapshot.path_progress, moved)
+
+    def test_replan_turns_at_center_and_stops_counting_at_route_end(self) -> None:
+        start = WorldPosition(1.5, 1.5)
+        end = WorldPosition(1.5, 5.5)
+        current = WorldPosition(1.75, 1.5)
+        enemy = create_enemy("basic")
+        enemy.route = RoutePath((start, end)).from_current_position(current)
+        self.assertEqual(enemy.route.points, (current, start, end))
+        enemy.advance(10)
+        enemy.advance(1)
+        self.assertEqual(enemy.distance_traveled, 4.25)
+        self.assertEqual(enemy.world_position_on_route(enemy.route), end)
+
     def test_building_a_wall_creates_a_breach_target(self) -> None:
         grid_map = make_map(12, 12, Position(9, 7))
         game = GameState(grid_map, gold=1000)

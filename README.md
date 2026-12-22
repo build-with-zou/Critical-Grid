@@ -336,7 +336,9 @@ contract:
   building.
 - `EnemySnapshot` provides required `world_position`. Use it for continuous
   drawing; `position` is the containing small cell. `speed` is in world units
-  per second, and `path_progress` is world distance, **not a route-list index**.
+  per second. Replanning starts a new route at the exact current position
+  and resets `path_progress` to zero. It measures distance along that route.
+  `distance_traveled` tracks total movement across all routes (default 0).
   Do not use `route[int(path_progress)]` or reconstruct positions from waypoint
   indices. `EnemySnapshot.armor`, `attack_range`, and `attack_damage` expose
   combat details for inspection. `EnemySnapshot.path` contains the current

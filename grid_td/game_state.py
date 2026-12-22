@@ -196,6 +196,7 @@ class EnemySnapshot:
     breach_target_id: int | None = None  # Building this enemy plans to breach.
     target_building_id: int | None = None  # Current active building attack target.
     entrance_index: int = 0  # Spawn point index assigned when the enemy appears.
+    distance_traveled: float = 0.0  # Cumulative distance across replans.
 
 
 @dataclass(frozen=True)
@@ -857,6 +858,7 @@ class GameState:
                     breach_target_id=enemy.breach_target_id,
                     target_building_id=enemy.target_building_id,
                     entrance_index=enemy.entrance_index,
+                    distance_traveled=enemy.distance_traveled,
                 )
             )
 
@@ -1674,7 +1676,7 @@ class GameState:
             enemy.stalled = True
             return False
 
-        enemy.route = plan.route
+        enemy.route = plan.route.from_current_position(current)
         enemy.breach_target_id = plan.breach_target_id
         enemy.stalled = False
         return True
