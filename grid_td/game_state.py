@@ -1190,13 +1190,14 @@ class GameState:
 
         Raises:
             ValueError: The game has ended, the core is destroyed, the ID or
-                duration is invalid, or no tower with that ID exists.
+                duration is invalid, the tower is destroyed, disconnected, or
+                already overloaded, or no tower with that ID exists.
                 Rejected calls leave all state unchanged.
 
         Side effects:
-            Extends the tower's overload timer, marks it for repair, and adds
-            10 debt. Repeated calls still add debt each time, while the tower
-            only keeps the longer overload window.
+            Starts the tower's overload timer, marks it for repair, and adds
+            10 debt. A tower must be connected and cannot be overloaded again
+            until its current overload window has ended.
         """
         if self.is_finished or self.core_hp <= 0:
             raise ValueError("Cannot overload a tower after the game has ended.")
@@ -1218,6 +1219,10 @@ class GameState:
         tower = self.find_tower(building_id)
         if tower.is_destroyed:
             raise ValueError("Cannot overload a destroyed tower.")
+        if not tower.connected_to_grid:
+            raise ValueError("Cannot overload a disconnected tower.")
+        if tower.is_overloaded:
+            raise ValueError("Tower is already overloaded.")
         tower.overload(duration)
         tower.needs_repair = True
         self.debt += 10

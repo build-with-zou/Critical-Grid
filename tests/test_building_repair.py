@@ -8,6 +8,7 @@ from grid_td.enemies import create_enemy
 from grid_td.game_state import GamePhase, GameState
 from grid_td.map import create_demo_map
 from grid_td.position import Position
+from grid_td.waves import Wave
 
 
 BUILD_KINDS = (
@@ -313,13 +314,15 @@ class BuildingRepairTest(unittest.TestCase):
 
     def test_settlement_keeps_hp_damage_and_overload_service_fee_separate(self) -> None:
         game = self.game
-        # Keep the tower outside enemy attack range so this test observes
-        # settlement accounting rather than fixed-step combat damage.
-        tower = game.build("gun_tower", Position(0, 3))
+        # Use an empty wave so this test observes settlement accounting rather
+        # than enemy attacks. The tower still needs to be connected to use
+        # overload.
+        tower = game.build("gun_tower", Position(27, 0))
         game.overload_tower(tower.id)
         tower.take_damage(2)
         game.repair_building(tower.id)
         tower.take_damage(1)
+        game.waves = (Wave("Settlement", "", ()),)
         game.start_next_wave()
         game.step(30.0)
         gold_before = game.gold

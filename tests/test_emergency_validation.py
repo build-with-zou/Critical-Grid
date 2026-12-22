@@ -109,14 +109,26 @@ class EmergencyValidationTest(unittest.TestCase):
         self.assertFalse(self.tower.needs_repair)
         self.assertEqual(self.game.debt, 0)
 
-    def test_repeated_overload_charges_each_time_and_keeps_longer_duration(self) -> None:
-        for seconds, remaining, debt in ((3.25, 3.25, 10), (2, 3.25, 20), (12, 12, 30)):
-            with self.subTest(seconds=seconds):
-                self.game.overload_tower(self.tower.id, seconds)
+    def test_repeated_overload_is_rejected_without_extra_debt(self) -> None:
+        self.game.overload_tower(self.tower.id, 3.25)
+        before = self.game.snapshot()
 
-                self.assertEqual(self.tower.overload_seconds_remaining, remaining)
-                self.assertTrue(self.tower.needs_repair)
-                self.assertEqual(self.game.debt, debt)
+        with self.assertRaisesRegex(ValueError, "already overloaded"):
+            self.game.overload_tower(self.tower.id, 12)
+
+        self.assertEqual(self.game.snapshot(), before)
+        self.assertEqual(self.tower.overload_seconds_remaining, 3.25)
+        self.assertEqual(self.game.debt, 10)
+
+    def test_disconnected_tower_cannot_be_overloaded(self) -> None:
+        tower = self.game.build("gun_tower", Position(0, 3))
+        self.assertFalse(tower.connected_to_grid)
+
+        self.assert_rejected_without_changes(
+            lambda: self.game.overload_tower(tower.id)
+        )
+        self.assertEqual(tower.overload_seconds_remaining, 0.0)
+        self.assertEqual(self.game.debt, 0)
 
     def test_invalid_duration_does_not_start_overload_or_charge_costs(self) -> None:
         for seconds in (0, -1, True, False, "8", None, float("nan"),
